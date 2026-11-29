@@ -47,7 +47,9 @@ Source = "https://github.com/lizard-build/lizard-sdk"
 Issues = "https://github.com/lizard-build/lizard-sdk/issues"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "mypy"]
+# Harbor needs Python 3.12+; lizard.integrations.harbor runs Lizard Sandboxes as its environment.
+harbor = ["harbor>=0.27.0; python_version >= '3.12'"]
+dev = ["pytest", "pytest-asyncio", "mypy", "harbor>=0.27.0; python_version >= '3.12'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["lizard"]

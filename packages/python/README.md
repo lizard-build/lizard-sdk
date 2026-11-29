@@ -135,6 +135,25 @@ finally:
 
 To keep state between calls, use `CodeSandbox.run_code()`. See the [code execution reference](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#run-code-codesandbox).
 
+## Run Harbor evals (Terminal-Bench)
+
+[Harbor](https://github.com/harbor-framework/harbor) runs agent evaluations such as Terminal-Bench. `lizard.integrations.harbor.LizardEnvironment` runs each Harbor trial in its own Lizard sandbox. Harbor needs Python 3.12 or newer.
+
+```sh
+pip install 'lizard-sdk[harbor]'
+export LIZARD_API_KEY="your-api-key" LIZARD_PROJECT="my-project"
+harbor run -d terminal-bench@2.0 -a oracle -n 1 \
+  --env lizard.integrations.harbor:LizardEnvironment --ek size=small
+```
+
+- Every task runs under Docker Compose inside the sandbox; the `base` template ships Docker Engine and Compose. Dockerfile, prebuilt `docker_image` and Compose tasks all work.
+- With no `size`, the sandbox is the smallest of `mini`, `small`, `medium` and `large` that holds the task's `cpus`, `memory_mb` and `storage_mb`. `--ek size=small` picks Small: 2 vCPU, 4 GB, 20 GB disk, $0.0162 per hour, billed per second. `big` is used only when you name it.
+- `--ek timeout_sec=7200` sets the sandbox lifetime (default 3,600). The sandbox is deleted when the trial ends, when its start fails, and when its lifetime runs out.
+- Commands run as jobs inside the sandbox, so one can run longer than an API request (10 minutes at most). Output over the 512 KiB per-stream limit is read back from files, not cut off.
+- Networking is public only: a task that asks for `no-network` or an allowlist is refused before any sandbox starts.
+- On the 7-day trial, 1 Small and 2 Mini sandboxes run at a time and each one is deleted 1 hour after it starts, so keep `-n 1` (or `-n 2` with Mini) and `timeout_sec` at 3,600 or less. Pro runs 40 vCPU at once, for example 20 Small trials in parallel, and allows longer lifetimes.
+- Other options, each as `--ek key=value`: `project`, `api_key`, `region`, `api_url`.
+
 ## Configuration
 
 The SDK reads `LIZARD_API_KEY` and, optionally, `LIZARD_API_URL` (default: `https://lizard.build`). You can also pass `api_key` and `api_url` to the constructor or static sandbox methods.
