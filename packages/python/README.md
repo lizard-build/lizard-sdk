@@ -8,6 +8,7 @@ Run AI-generated Python in a stateful code interpreter, execute shell commands, 
 
 - Execute AI-generated code with a [stateful Python code interpreter](https://lizard.build/docs/sandboxes/code-interpreter/).
 - Run coding agents such as [Claude Code](https://lizard.build/docs/sandboxes/guides/claude-code/) in a cloud sandbox.
+- Give an [OpenAI Agents SDK](#openai-agents-sdk) `SandboxAgent` a Lizard sandbox for its shell and file tools.
 - Automate a browser or desktop with [screenshots, clicks and keyboard input](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#desktop-computer-use).
 - Open an agent's dev server through a [private preview URL](https://lizard.build/docs/sandboxes/preview-urls/).
 
@@ -134,6 +135,39 @@ finally:
 ```
 
 To keep state between calls, use `CodeSandbox.run_code()`. See the [code execution reference](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#run-code-codesandbox).
+
+## OpenAI Agents SDK
+
+`lizard.openai_agents` makes Lizard Sandboxes a sandbox provider for the [OpenAI Agents SDK](https://github.com/openai/openai-agents-python). A `SandboxAgent` runs its shell and file tools in a Lizard sandbox, a Firecracker microVM with its own kernel. The runner creates the sandbox when the run starts and deletes it when the run ends.
+
+```sh
+pip install "lizard-sdk[openai-agents]"
+export LIZARD_API_KEY="your-api-key" LIZARD_PROJECT="my-project" OPENAI_API_KEY="your-openai-key"
+```
+
+```python
+import asyncio
+from agents import RunConfig, Runner
+from agents.sandbox import SandboxAgent, SandboxRunConfig
+from agents.sandbox.capabilities import Shell
+from lizard.openai_agents import LizardSandboxClient, LizardSandboxClientOptions
+
+agent = SandboxAgent(name="Coder", instructions="Answer with the shell.", capabilities=[Shell()])
+run_config = RunConfig(
+    sandbox=SandboxRunConfig(
+        client=LizardSandboxClient(),
+        options=LizardSandboxClientOptions(template="base", size="small"),
+    ),
+)
+result = asyncio.run(Runner.run(agent, "Which Linux kernel runs here?", run_config=run_config))
+print(result.final_output)
+```
+
+`LizardSandboxClientOptions` takes `template` (default `base`), `size` and `timeout`, the sandbox lifetime in seconds (default 3600). `size="small"` is 2 vCPU and 4 GB at $0.0162/h, billed per second while the sandbox runs; with no size the platform default applies, which is Medium after the first payment. On the Pro trial a sandbox lives 1 hour at most. Unknown options are refused.
+
+The API key stays on `LizardSandboxClient` (`api_key=` or `LIZARD_API_KEY`): options and saved session state never hold it. `project=` or `LIZARD_PROJECT` names the project the sandboxes belong to.
+
+Supported: commands, file reads and writes, workspace snapshots through tar, and resuming a saved run. On resume the client reattaches to the same sandbox while it runs; a paused sandbox is resumed with its files (processes end), and a deleted one is replaced by a new sandbox with the same options. Commands run as root, each for 600 seconds at most. Refused with a `ConfigurationError`: PTY sessions, exposed ports, manifest mounts, manifest users and groups, and `run_as`. Tested with openai-agents 0.26.
 
 ## Configuration
 
