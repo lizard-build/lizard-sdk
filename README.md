@@ -14,6 +14,7 @@ Run AI-generated Python in a stateful code interpreter, execute shell commands, 
 
 - Execute AI-generated code with a [stateful Python code interpreter](https://lizard.build/docs/sandboxes/code-interpreter/).
 - Run coding agents such as [Claude Code](https://lizard.build/docs/sandboxes/guides/claude-code/) in a cloud sandbox.
+- Run an OpenAI Agents SDK `SandboxAgent` in a Lizard sandbox with `pip install "lizard-sdk[openai-agents]"`; see the [Python guide](https://github.com/lizard-build/lizard-sdk/blob/main/packages/python/README.md#openai-agents-sdk).
 - Automate a browser or desktop with [screenshots, clicks and keyboard input](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#desktop-computer-use).
 - Open an agent's dev server through a [private preview URL](https://lizard.build/docs/sandboxes/preview-urls/).
 

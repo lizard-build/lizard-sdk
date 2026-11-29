@@ -21,6 +21,7 @@ keywords = [
   "cloud",
   "paas",
   "lizard",
+  "openai-agents",
 ]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -47,7 +48,9 @@ Source = "https://github.com/lizard-build/lizard-sdk"
 Issues = "https://github.com/lizard-build/lizard-sdk/issues"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "mypy"]
+# lizard.openai_agents builds on underscored hooks of the Agents SDK: each minor is tested before the pin moves.
+openai-agents = ["openai-agents>=0.26.0,<0.27"]
+dev = ["pytest", "pytest-asyncio", "mypy", "openai-agents>=0.26.0,<0.27"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["lizard"]
