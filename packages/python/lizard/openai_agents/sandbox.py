@@ -52,7 +52,7 @@ from agents.sandbox.util.tar_utils import UnsafeTarMemberError, validate_tar_byt
 from agents.sandbox.workspace_paths import posix_path_for_error, sandbox_path_str
 
 from ..config import ConnectionConfig
-from ..errors import LizardError, NotFoundError
+from ..errors import ConflictError, LizardError, NotFoundError
 from ..project import resolve_project_id
 from ..sandbox import Sandbox
 
@@ -578,10 +578,21 @@ class LizardSandboxClient(BaseSandboxClient[LizardSandboxClientOptions]):
         try:
             sandbox = Sandbox.connect(sandbox_id, api_key=self._config.api_key, api_url=self._config.api_url)
             info = sandbox.get_info()
+            if info.status == "pausing":
+                # A pause still finishing (seconds after pause()): wait for it, then resume below.
+                # Treating it as gone would start an empty sandbox and leave this one paused.
+                try:
+                    info = sandbox.wait_for_status("paused", wait_timeout_ms=120_000)
+                except ConflictError:
+                    # The pause failed (back to running, with pause_error) or the sandbox stopped.
+                    info = sandbox.get_info()
             if info.status == "paused":
                 # A resume boots the sandbox fresh with its saved files; processes do not survive.
                 sandbox.resume()
                 info = sandbox.wait_for_status("running", wait_timeout_ms=120_000)
+            elif info.status == "resuming":
+                info = sandbox.wait_for_status("running", wait_timeout_ms=120_000)
+            # stopping, stopped and crashed cannot run again.
             return sandbox if info.status == "running" else None
         except NotFoundError:
             return None
