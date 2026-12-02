@@ -21,6 +21,7 @@ keywords = [
   "cloud",
   "paas",
   "lizard",
+  "openai-agents",
 ]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -47,9 +48,11 @@ Source = "https://github.com/lizard-build/lizard-sdk"
 Issues = "https://github.com/lizard-build/lizard-sdk/issues"
 
 [project.optional-dependencies]
+# lizard.openai_agents builds on underscored hooks of the Agents SDK: each minor is tested before the pin moves.
+openai-agents = ["openai-agents>=0.26.0,<0.27"]
 # Harbor needs Python 3.12+; lizard.integrations.harbor runs Lizard Sandboxes as its environment.
 harbor = ["harbor>=0.27.0; python_version >= '3.12'"]
-dev = ["pytest", "pytest-asyncio", "mypy", "harbor>=0.27.0; python_version >= '3.12'"]
+dev = ["pytest", "pytest-asyncio", "mypy", "openai-agents>=0.26.0,<0.27", "harbor>=0.27.0; python_version >= '3.12'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["lizard"]
