@@ -79,8 +79,15 @@ class FakePlatform:
             if method == "DELETE":
                 sb["status"] = "deleted"
                 return httpx.Response(200, json={"ok": True})
-            return httpx.Response(200, json={"sandboxId": sid, "status": sb["status"], "size": sb["size"]})
+            info = {"sandboxId": sid, "status": sb["status"], "size": sb["size"], "pauseError": sb.get("pause_error")}
+            if sb.get("next_statuses"):
+                # A status in transition: each read after this one sees the next status.
+                nxt = sb["next_statuses"].pop(0)
+                sb.update(nxt if isinstance(nxt, dict) else {"status": nxt})
+            return httpx.Response(200, json=info)
         if rest == ["resume"]:
+            if sb["status"] == "pausing":
+                return httpx.Response(409, json={"error": "Wait for the sandbox to finish pausing"})
             sb["status"] = "running"
             return httpx.Response(200, json={"ok": True})
         if rest == ["exec"]:
@@ -475,6 +482,75 @@ def test_resume_wakes_a_paused_sandbox(platform):
     second = run(go())
     assert ("POST", "/api/sandboxes/sb-1/resume", None) in platform.calls
     assert second._inner.state.sandbox_id == "sb-1" and len(platform.creates) == 1
+
+
+@pytest.fixture
+def no_poll_sleep(monkeypatch):
+    import lizard.sandbox.sandbox as sandbox_module
+    monkeypatch.setattr(sandbox_module.time, "sleep", lambda _s: None)
+
+
+def test_resume_waits_for_a_pausing_sandbox_and_keeps_it(platform, no_poll_sleep):
+    c = client()
+
+    async def go():
+        first = await c.create(options=LizardSandboxClientOptions())
+        platform.sandboxes["sb-1"]["files"]["/workspace/notes.txt"] = b"still here"
+        # Right after pause() the sandbox reads "pausing" for a few seconds, then "paused".
+        platform.sandboxes["sb-1"]["status"] = "pausing"
+        platform.sandboxes["sb-1"]["next_statuses"] = ["pausing", "pausing", "pausing", "paused"]
+        return await c.resume(c.deserialize_session_state(c.serialize_session_state(first._inner.state)))
+
+    second = run(go())
+    assert len(platform.creates) == 1
+    assert second._inner.state.sandbox_id == "sb-1"
+    assert second._inner._workspace_state_preserved_on_start() is True
+    assert ("POST", "/api/sandboxes/sb-1/resume", None) in platform.calls
+    assert platform.sandboxes["sb-1"]["status"] == "running"
+    assert platform.sandboxes["sb-1"]["files"]["/workspace/notes.txt"] == b"still here"
+
+
+def test_resume_keeps_a_sandbox_whose_pause_failed(platform, no_poll_sleep):
+    c = client()
+
+    async def go():
+        first = await c.create(options=LizardSandboxClientOptions())
+        platform.sandboxes["sb-1"]["status"] = "pausing"
+        platform.sandboxes["sb-1"]["next_statuses"] = [
+            "pausing", "pausing", {"status": "running", "pause_error": "Pause failed"},
+        ]
+        return await c.resume(c.deserialize_session_state(c.serialize_session_state(first._inner.state)))
+
+    second = run(go())
+    assert len(platform.creates) == 1 and second._inner.state.sandbox_id == "sb-1"
+    assert ("POST", "/api/sandboxes/sb-1/resume", None) not in platform.calls
+
+
+def test_resume_waits_for_a_resuming_sandbox(platform, no_poll_sleep):
+    c = client()
+
+    async def go():
+        first = await c.create(options=LizardSandboxClientOptions())
+        platform.sandboxes["sb-1"]["status"] = "resuming"
+        platform.sandboxes["sb-1"]["next_statuses"] = ["resuming", "resuming", "resuming", "running"]
+        return await c.resume(c.deserialize_session_state(c.serialize_session_state(first._inner.state)))
+
+    second = run(go())
+    assert len(platform.creates) == 1 and second._inner.state.sandbox_id == "sb-1"
+    assert ("POST", "/api/sandboxes/sb-1/resume", None) not in platform.calls
+
+
+@pytest.mark.parametrize("status", ["stopping", "stopped", "crashed"])
+def test_resume_replaces_a_sandbox_that_cannot_run_again(platform, status):
+    c = client()
+
+    async def go():
+        first = await c.create(options=LizardSandboxClientOptions())
+        platform.sandboxes["sb-1"]["status"] = status
+        return await c.resume(c.deserialize_session_state(c.serialize_session_state(first._inner.state)))
+
+    second = run(go())
+    assert second._inner.state.sandbox_id == "sb-2" and len(platform.creates) == 2
 
 
 def test_resume_replaces_a_sandbox_that_is_gone(platform):
