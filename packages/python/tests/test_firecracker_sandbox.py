@@ -174,6 +174,9 @@ def test_restore_passes_another_project_and_surfaces_snapshot_scope(monkeypatch)
     sb = Sandbox.restore("snap1", project_id="p2", **CONFIG)
     assert sb.sandbox_id == "r1"
     assert seen[0]["projectId"] == "p2" and seen[0]["snapshotId"] == "snap1"
+    assert "size" not in seen[0]
+    Sandbox.restore("snap1", size="large", **CONFIG)
+    assert seen[1]["size"] == "large" and seen[1]["projectId"] == "p1"
     with pytest.raises(LizardError) as info:
         Sandbox.restore("snap1", project_id="p9", **CONFIG)
     assert info.value.code == "SNAPSHOT_SCOPE"

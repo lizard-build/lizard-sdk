@@ -138,6 +138,9 @@ describe('account-wide snapshots', () => {
     const sb = await Sandbox.restore('snap1', { ...opts, projectId: 'p2' })
     expect(body(fetch, 1)).toMatchObject({ snapshotId: 'snap1', projectId: 'p2', region: 'us-east-1' })
     expect(sb.sandboxId).toBe('r1')
+    expect(body(fetch, 1)).not.toHaveProperty('size')
+    await Sandbox.restore('snap1', { ...opts, size: 'large' })
+    expect(body(fetch, 3)).toMatchObject({ snapshotId: 'snap1', projectId: 'p1', size: 'large' })
   })
 
   it('surfaces SNAPSHOT_SCOPE on a restore into another owner', async () => {

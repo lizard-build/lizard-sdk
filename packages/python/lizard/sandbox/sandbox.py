@@ -228,8 +228,9 @@ class Sandbox:
         :param template: Template name. Defaults to ``base``.
         :param snapshot_id: Create from a private saved snapshot. The project must be
             the snapshot's own, or, for an account-wide snapshot, any project of a
-            workspace with the same owner. The sandbox runs at the source sandbox's size and is
-            billed flat at that size; ``size`` is ignored.
+            workspace with the same owner. The sandbox runs at the snapshot's size unless
+            ``size`` names another: a snapshot taken since 2026-11-11 starts at any size (billed
+            flat at that size); an older one keeps its own size.
         :param size: Machine size, billed flat per hour (per second of running
             time): ``"nano"`` (0.5 vCPU / 1 GB, $0.00405/h; one vCPU held to
             half a core; ``base``, ``claude`` and ``codex`` templates only),
@@ -720,13 +721,15 @@ class Sandbox:
             return pc.get(f"/api/sandbox-snapshots/{segment(snapshot_id)}")
 
     @classmethod
-    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, project_id: str | None = None, volume_id: str | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
+    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, project_id: str | None = None, volume_id: str | None = None, size: Literal["nano", "mini", "small", "medium", "large", "big"] | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
         """Start a new sandbox from a snapshot, in its own region and, by default, its own
         project. An account-wide snapshot (``accountWide``) may be started in any project of any
         workspace with the same owner: pass that ``project_id``. A ``project_id`` for any other
         project fails with 403 (``SNAPSHOT_SCOPE``). ``volume_id`` mounts that
         volume at ``/workspace`` (a Firecracker snapshot of a sandbox that had no volume
-        attached; the volume must be in the snapshot's project and region)."""
+        attached; the volume must be in the snapshot's project and region). ``size`` starts it at
+        another size: a snapshot taken since 2026-11-11 starts at any size, an older one keeps its
+        own (the sandbox's ``size`` shows which it got)."""
         from ..platform.client import PlatformClient
         snapshot = cls.get_snapshot(snapshot_id, api_key=api_key, api_url=api_url)
         with PlatformClient(ConnectionConfig(api_key=api_key, api_url=api_url)) as client:
@@ -736,6 +739,8 @@ class Sandbox:
                 body["projectId"] = project
             if volume_id:
                 body["volumeId"] = volume_id
+            if size:
+                body["size"] = size
             result = client.post("/api/sandboxes", body)
         return cls(result.get("sandboxId") or result["id"], api_key=api_key, api_url=api_url)
 

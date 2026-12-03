@@ -65,7 +65,8 @@ export interface SandboxOpts extends ConnectionOpts {
   /**
    * Create from a private saved snapshot. The project must be the snapshot's own, or, for an
    * account-wide snapshot, any project of a workspace with the same owner. The sandbox
-   * runs at the source sandbox's size and is billed flat at that size; `size` is ignored.
+   * runs at the snapshot's size unless `size` names another: a snapshot taken since 2026-11-11
+   * starts at any size (billed flat at that size); an older one keeps its own size.
    */
   snapshotId?: string
   /**

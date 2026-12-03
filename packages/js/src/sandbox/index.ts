@@ -493,14 +493,16 @@ export class Sandbox extends SandboxClient {
    * of any workspace with the same owner: pass that `projectId`. A `projectId` for any other
    * project fails with 403 (`SNAPSHOT_SCOPE`). `volumeId` mounts that volume at `/workspace`
    * (a Firecracker snapshot of a sandbox that had no volume attached; the volume must be in the
-   * snapshot's project and region).
+   * snapshot's project and region). `size` starts it at another size: a snapshot taken since
+   * 2026-11-11 starts at any size, an older one keeps its own (the sandbox's `size` shows which it got).
    */
-  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; projectId?: string; volumeId?: string }): Promise<Sandbox> {
+  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; projectId?: string; volumeId?: string; size?: 'nano' | 'mini' | 'small' | 'medium' | 'large' | 'big' }): Promise<Sandbox> {
     const client = new PlatformClient(opts ?? {})
     const snapshot = await this.getSnapshot(snapshotId, opts)
     const result = await client.post<{ id: string; sandboxId?: string }>('/api/sandboxes', {
       snapshotId, projectId: opts?.projectId ?? (opts?.volumeId ? undefined : snapshot.projectId), region: snapshot.region,
       volumeId: opts?.volumeId,
+      ...(opts?.size ? { size: opts.size } : {}),
       timeoutMs: opts?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS,
     })
     return new this({ ...opts, sandboxId: result.sandboxId ?? result.id })
