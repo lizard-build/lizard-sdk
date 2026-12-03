@@ -4403,6 +4403,40 @@
     "expectRequests": 1
   },
   {
+    "name": "Sandbox.setSnapshotAccountWide",
+    "ts": {
+      "path": "Sandbox.setSnapshotAccountWide",
+      "args": [
+        "snap1",
+        true
+      ]
+    },
+    "py": {
+      "path": "Sandbox.set_snapshot_account_wide",
+      "args": [
+        "snap1",
+        true
+      ],
+      "kwargs": {}
+    },
+    "requests": [
+      {
+        "method": "PATCH",
+        "path": "/api/sandbox-snapshots/snap1",
+        "response": {
+          "id": "snap1",
+          "projectId": "p1",
+          "scope": "project",
+          "accountWide": true
+        },
+        "body": {
+          "accountWide": true
+        }
+      }
+    ],
+    "expectRequests": 1
+  },
+  {
     "name": "Sandbox.setSnapshotScope",
     "ts": {
       "path": "Sandbox.setSnapshotScope",

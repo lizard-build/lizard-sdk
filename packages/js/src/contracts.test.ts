@@ -53,6 +53,7 @@ describe('CLI/backend wire contracts (shared with Python)', () => {
         getSnapshot: (id: string) => Sandbox.getSnapshot(id, config),
         setSnapshotWarmPool: (id: string, count: number) => Sandbox.setSnapshotWarmPool(id, count, config),
         setSnapshotScope: (id: string, scope: SnapshotScope) => Sandbox.setSnapshotScope(id, scope, config),
+        setSnapshotAccountWide: (id: string, on: boolean) => Sandbox.setSnapshotAccountWide(id, on, config),
         pauseSnapshot: (id: string) => Sandbox.pauseSnapshot(id, config),
         resumeSnapshot: (id: string) => Sandbox.resumeSnapshot(id, config),
         deleteSnapshot: (id: string) => Sandbox.deleteSnapshot(id, config),
@@ -72,6 +73,7 @@ describe('CLI/backend wire contracts (shared with Python)', () => {
       if (test.name === 'metrics.all') expect(result).toMatchObject({ networkRx: [{ t: 100, value: 1 }, { t: 200, value: 2 }] })
       if (test.name === 'domains.list') expect(result).toMatchObject([{ domain: 'example.test', live: true }, { domain: 'pending.test', txtValue: 'proof', verified: false }])
       if (test.name === 'services.logs') expect(result).toHaveLength(1)
+      if (test.name === 'Sandbox.setSnapshotAccountWide') expect(result).toMatchObject({ id: 'snap1', accountWide: true })
       if (test.name === 'Sandbox.setSnapshotScope') expect(result).toEqual({ id: 'snap1', projectId: 'p1', scope: 'project' })
     }
     expect(index).toBe(test.requests.length)

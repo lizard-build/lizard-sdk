@@ -33,6 +33,10 @@ class SandboxSnapshot(TypedDict):
     #: Whether the source had a volume attached (a restore then cannot attach another);
     #: ``None`` for older snapshots, which cannot take one.
     sourceVolume: bool | None
+    #: Account-wide: restorable in any project of any workspace with the same owner (same
+    #: region). ``False``: restores only in its own project. See
+    #: :meth:`Sandbox.set_snapshot_account_wide`.
+    accountWide: bool
 
 
 #: Deprecated: every snapshot restores only in its own project and region, so a snapshot's
@@ -223,7 +227,8 @@ class Sandbox:
 
         :param template: Template name. Defaults to ``base``.
         :param snapshot_id: Create from a private saved snapshot. The project must be
-            the snapshot's own. The sandbox runs at the source sandbox's size and is
+            the snapshot's own, or, for an account-wide snapshot, any project of a
+            workspace with the same owner. The sandbox runs at the source sandbox's size and is
             billed flat at that size; ``size`` is ignored.
         :param size: Machine size, billed flat per hour (per second of running
             time): ``"nano"`` (0.5 vCPU / 1 GB, $0.00405/h; one vCPU held to
@@ -643,7 +648,7 @@ class Sandbox:
         return out
 
     def snapshot(self, name: str | None = None, *, pool_size: int = 5, scope: SnapshotScope | None = None,
-                 full: bool = False, fast: bool = False) -> SandboxSnapshot:
+                 full: bool = False, fast: bool = False, account_wide: bool | None = None) -> SandboxSnapshot:
         """Save this sandbox as a private snapshot.
 
         It saves the files: about a second whatever the RAM, and sandboxes started from it boot
@@ -651,10 +656,16 @@ class Sandbox:
         off). Start copies with :meth:`restore`, in this sandbox's project: a snapshot
         restores only in its own project. The source keeps running. Firecracker snapshots
         ignore ``pool_size``. ``scope`` is deprecated, ignored and not sent.
+
+        ``account_wide=True`` makes it account-wide: restorable in any project of any workspace
+        with the same owner, in the same region (default: only in its own project). An account
+        that may not make one gets 403 (``code`` ``ACCOUNT_SNAPSHOTS_NOT_ALLOWED``).
         """
         # scope, full and fast are not sent: every snapshot restores only in its own project, and
         # memory snapshots are off (the platform's default, files only, applies).
         body: dict = {"name": name if name is not None else f"Snapshot {self.sandbox_id}", "poolSize": pool_size}
+        if account_wide is not None:
+            body["accountWide"] = account_wide
         # The server allows a snapshot 10 minutes; a little more here.
         return self._platform().post(f"/api/sandboxes/{_q(self.sandbox_id)}/snapshot", body, timeout=11 * 60)
 
@@ -710,8 +721,10 @@ class Sandbox:
 
     @classmethod
     def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, project_id: str | None = None, volume_id: str | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
-        """Start a new sandbox from a snapshot, in its own project and region. A ``project_id``
-        for any other project fails with 403 (``SNAPSHOT_SCOPE``). ``volume_id`` mounts that
+        """Start a new sandbox from a snapshot, in its own region and, by default, its own
+        project. An account-wide snapshot (``accountWide``) may be started in any project of any
+        workspace with the same owner: pass that ``project_id``. A ``project_id`` for any other
+        project fails with 403 (``SNAPSHOT_SCOPE``). ``volume_id`` mounts that
         volume at ``/workspace`` (a Firecracker snapshot of a sandbox that had no volume
         attached; the volume must be in the snapshot's project and region)."""
         from ..platform.client import PlatformClient
@@ -807,6 +820,19 @@ class Sandbox:
         from ..platform.client import PlatformClient, segment
         with PlatformClient(ConnectionConfig(api_key=api_key, api_url=api_url)) as pc:
             return pc.patch(f"/api/sandbox-snapshots/{segment(snapshot_id)}", {"scope": scope})
+
+    @classmethod
+    def set_snapshot_account_wide(cls, snapshot_id: str, account_wide: bool, *, api_key: str | None = None, api_url: str | None = None) -> SandboxSnapshot:
+        """Turn account-wide on or off for an existing snapshot. Account-wide: restorable in any
+        project of any workspace with the same owner, in the same region. Off: only in its own
+        project. An account that may not make one gets 403 (``code``
+        ``ACCOUNT_SNAPSHOTS_NOT_ALLOWED``).
+
+            Sandbox.set_snapshot_account_wide(snapshot["id"], True)
+        """
+        from ..platform.client import PlatformClient, segment
+        with PlatformClient(ConnectionConfig(api_key=api_key, api_url=api_url)) as pc:
+            return pc.patch(f"/api/sandbox-snapshots/{segment(snapshot_id)}", {"accountWide": account_wide})
 
     @classmethod
     def set_snapshot_warm_pool(cls, snapshot_id: str, pool_size: int, *, api_key: str | None = None, api_url: str | None = None) -> SandboxSnapshot:

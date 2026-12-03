@@ -114,6 +114,72 @@ def test_set_snapshot_scope_still_patches_and_returns_the_snapshot(monkeypatch):
     assert saved == {"id": "snap1", "scope": "project"}
 
 
+def _mock_http(monkeypatch, handler):
+    original = httpx.Client.__init__
+    monkeypatch.setattr(httpx.Client, "__init__", lambda self, *a, **kw: original(self, *a, **{**kw, "transport": httpx.MockTransport(handler)}))
+
+
+def test_snapshot_sends_account_wide_only_when_given():
+    sb = Sandbox("s", **CONFIG)
+    seen = []
+    mock_platform(sb, lambda req: seen.append((str(req.url), json.loads(req.content))) or httpx.Response(
+        200, json={"id": "snap1", "scope": "project", "accountWide": True}))
+    saved = sb.snapshot("base", account_wide=True)
+    sb.snapshot("base", account_wide=False)
+    sb.snapshot("base")
+    url = "https://test.invalid/api/sandboxes/s/snapshot"
+    assert seen == [
+        (url, {"name": "base", "poolSize": 5, "accountWide": True}),
+        (url, {"name": "base", "poolSize": 5, "accountWide": False}),
+        (url, {"name": "base", "poolSize": 5}),
+    ]
+    assert saved["accountWide"] is True
+
+
+def test_set_snapshot_account_wide_patches_the_snapshot(monkeypatch):
+    seen = []
+
+    def handler(req):
+        seen.append((req.method, str(req.url), json.loads(req.content)))
+        return httpx.Response(200, json={"id": "snap1", "scope": "project", "accountWide": False})
+
+    _mock_http(monkeypatch, handler)
+    saved = Sandbox.set_snapshot_account_wide("snap1", False, **CONFIG)
+    assert seen == [("PATCH", "https://test.invalid/api/sandbox-snapshots/snap1", {"accountWide": False})]
+    assert saved["accountWide"] is False
+
+
+def test_account_snapshots_not_allowed_surfaces_its_code(monkeypatch):
+    _mock_http(monkeypatch, lambda req: httpx.Response(403, json={
+        "code": "ACCOUNT_SNAPSHOTS_NOT_ALLOWED", "error": "Account-wide snapshots are not available on this account"}))
+    with pytest.raises(LizardError) as info:
+        Sandbox.set_snapshot_account_wide("snap1", True, **CONFIG)
+    assert info.value.code == "ACCOUNT_SNAPSHOTS_NOT_ALLOWED"
+    assert info.value.status_code == 403
+
+
+def test_restore_passes_another_project_and_surfaces_snapshot_scope(monkeypatch):
+    seen = []
+
+    def handler(req):
+        if "/api/sandbox-snapshots/" in str(req.url):
+            return httpx.Response(200, json={"id": "snap1", "projectId": "p1", "region": "us-east-1", "accountWide": True})
+        body = json.loads(req.content)
+        seen.append(body)
+        if body["projectId"] == "p9":
+            return httpx.Response(403, json={"code": "SNAPSHOT_SCOPE", "error": "This snapshot cannot be restored in that project"})
+        return httpx.Response(201, json={"sandboxId": "r1"})
+
+    _mock_http(monkeypatch, handler)
+    sb = Sandbox.restore("snap1", project_id="p2", **CONFIG)
+    assert sb.sandbox_id == "r1"
+    assert seen[0]["projectId"] == "p2" and seen[0]["snapshotId"] == "snap1"
+    with pytest.raises(LizardError) as info:
+        Sandbox.restore("snap1", project_id="p9", **CONFIG)
+    assert info.value.code == "SNAPSHOT_SCOPE"
+    assert info.value.status_code == 403
+
+
 def test_platform_client_is_reused_and_closed():
     sb = Sandbox("s", **CONFIG)
     pc = sb._platform()

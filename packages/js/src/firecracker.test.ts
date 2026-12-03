@@ -96,6 +96,60 @@ describe('snapshot scope (deprecated)', () => {
   })
 })
 
+describe('account-wide snapshots', () => {
+  it('sends accountWide only when it is given', async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(JSON.stringify({ id: 'snap1', scope: 'project', accountWide: true })))
+    vi.stubGlobal('fetch', fetch)
+    const sb = new Sandbox({ sandboxId: 's', ...opts })
+    const saved = await sb.snapshot('base', { accountWide: true })
+    expect(String(fetch.mock.calls[0][0])).toBe('https://api.fc.invalid/api/sandboxes/s/snapshot')
+    expect(body(fetch)).toEqual({ name: 'base', poolSize: 5, accountWide: true })
+    expect(saved.accountWide).toBe(true)
+    await sb.snapshot('base', { accountWide: false })
+    expect(body(fetch, 1)).toEqual({ name: 'base', poolSize: 5, accountWide: false })
+    await sb.snapshot('base')
+    expect(body(fetch, 2)).toEqual({ name: 'base', poolSize: 5 })
+  })
+
+  it('setSnapshotAccountWide PATCHes the snapshot', async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(JSON.stringify({ id: 'snap1', scope: 'project', accountWide: false })))
+    vi.stubGlobal('fetch', fetch)
+    const saved = await Sandbox.setSnapshotAccountWide('snap1', false, opts)
+    expect(String(fetch.mock.calls[0][0])).toBe('https://api.fc.invalid/api/sandbox-snapshots/snap1')
+    expect(fetch.mock.calls[0][1]?.method).toBe('PATCH')
+    expect(body(fetch)).toEqual({ accountWide: false })
+    expect(saved.accountWide).toBe(false)
+  })
+
+  it('surfaces ACCOUNT_SNAPSHOTS_NOT_ALLOWED with its code', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(
+      JSON.stringify({ code: 'ACCOUNT_SNAPSHOTS_NOT_ALLOWED', error: 'Account-wide snapshots are not available on this account' }), { status: 403 })))
+    const err = await Sandbox.setSnapshotAccountWide('snap1', true, opts).catch(e => e)
+    expect(err).toBeInstanceOf(LizardError)
+    expect(err.code).toBe('ACCOUNT_SNAPSHOTS_NOT_ALLOWED')
+    expect(err.message).toContain('Account-wide snapshots')
+  })
+
+  it('restore passes another projectId through', async () => {
+    const fetch = vi.fn(async (url: unknown, _init?: RequestInit) => String(url).includes('/api/sandbox-snapshots/')
+      ? new Response(JSON.stringify({ id: 'snap1', projectId: 'p1', region: 'us-east-1', accountWide: true }))
+      : new Response(JSON.stringify({ sandboxId: 'r1' }), { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+    const sb = await Sandbox.restore('snap1', { ...opts, projectId: 'p2' })
+    expect(body(fetch, 1)).toMatchObject({ snapshotId: 'snap1', projectId: 'p2', region: 'us-east-1' })
+    expect(sb.sandboxId).toBe('r1')
+  })
+
+  it('surfaces SNAPSHOT_SCOPE on a restore into another owner', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown, _init?: RequestInit) => String(url).includes('/api/sandbox-snapshots/')
+      ? new Response(JSON.stringify({ id: 'snap1', projectId: 'p1', region: 'us-east-1', accountWide: true }))
+      : new Response(JSON.stringify({ code: 'SNAPSHOT_SCOPE', error: 'This snapshot cannot be restored in that project' }), { status: 403 })))
+    const err = await Sandbox.restore('snap1', { ...opts, projectId: 'p9' }).catch(e => e)
+    expect(err.code).toBe('SNAPSHOT_SCOPE')
+    expect(err.status).toBe(403)
+  })
+})
+
 describe('CodeSandbox', () => {
   it('boots the interpreter template', async () => {
     const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{"sandboxId":"c1"}'))

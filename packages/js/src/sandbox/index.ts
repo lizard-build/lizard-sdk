@@ -35,6 +35,11 @@ export interface SandboxSnapshot {
   sourceVolume: boolean | null
   /** The user who took it; `null` for snapshots from before snapshots belonged to a user. */
   createdBy: string | null
+  /**
+   * Account-wide: restorable in any project of any workspace with the same owner (same region).
+   * `false`: restores only in its own project. See {@link Sandbox.setSnapshotAccountWide}.
+   */
+  accountWide: boolean
 }
 /**
  * Where a snapshot may be restored. Every snapshot restores only in its own project and region,
@@ -124,6 +129,12 @@ export interface SnapshotOpts {
    * @deprecated Every snapshot restores only in its own project; always `'project'`.
    */
   scope?: SnapshotScope
+  /**
+   * Make the snapshot account-wide: restorable in any project of any workspace with the same
+   * owner, in the same region. Default `false`: it restores only in its own project. An account
+   * that may not make one gets 403 (`code` `ACCOUNT_SNAPSHOTS_NOT_ALLOWED`).
+   */
+  accountWide?: boolean
   /** @deprecated Memory snapshots are off: a snapshot saves files only. Ignored and not sent. */
   full?: boolean
   /** @deprecated Every snapshot is files only. Ignored and not sent. */
@@ -455,7 +466,9 @@ export class Sandbox extends SandboxClient {
   snapshot(name = `Snapshot ${this.sandboxId}`, opts: SnapshotOpts = {}): Promise<SandboxSnapshot> {
     // opts.scope, opts.full and opts.fast are not sent: every snapshot restores only in its own
     // project, and memory snapshots are off (the platform's default, files only, applies).
-    return new PlatformClient(this.resolveOpts()).post(`/api/sandboxes/${encodeURIComponent(this.sandboxId)}/snapshot`, { name, poolSize: opts.poolSize ?? 5 }, SNAPSHOT_TIMEOUT_MS)
+    const body: Record<string, unknown> = { name, poolSize: opts.poolSize ?? 5 }
+    if (opts.accountWide !== undefined) body.accountWide = opts.accountWide
+    return new PlatformClient(this.resolveOpts()).post(`/api/sandboxes/${encodeURIComponent(this.sandboxId)}/snapshot`, body, SNAPSHOT_TIMEOUT_MS)
   }
   unexpose(port: number): Promise<void> {
     return new PlatformClient(this.resolveOpts()).delete(`/api/sandboxes/${encodeURIComponent(this.sandboxId)}/expose/${encodeURIComponent(port)}`)
@@ -475,8 +488,10 @@ export class Sandbox extends SandboxClient {
     return new PlatformClient(opts ?? {}).get(`/api/sandbox-snapshots/${encodeURIComponent(snapshotId)}`)
   }
   /**
-   * Start a new sandbox from a snapshot, in its own project and region. A `projectId` for any
-   * other project fails with 403 (`SNAPSHOT_SCOPE`). `volumeId` mounts that volume at `/workspace`
+   * Start a new sandbox from a snapshot, in its own region and, by default, its own project.
+   * An account-wide snapshot ({@link SandboxSnapshot.accountWide}) may be started in any project
+   * of any workspace with the same owner: pass that `projectId`. A `projectId` for any other
+   * project fails with 403 (`SNAPSHOT_SCOPE`). `volumeId` mounts that volume at `/workspace`
    * (a Firecracker snapshot of a sandbox that had no volume attached; the volume must be in the
    * snapshot's project and region).
    */
@@ -497,6 +512,18 @@ export class Sandbox extends SandboxClient {
    */
   static setSnapshotScope(snapshotId: string, scope: SnapshotScope, opts?: ConnectionOpts): Promise<SandboxSnapshot> {
     return new PlatformClient(opts ?? {}).patch(`/api/sandbox-snapshots/${encodeURIComponent(snapshotId)}`, { scope })
+  }
+  /**
+   * Turn account-wide on or off for an existing snapshot. Account-wide: restorable in any project
+   * of any workspace with the same owner, in the same region. Off: only in its own project.
+   * An account that may not make one gets 403 (`code` `ACCOUNT_SNAPSHOTS_NOT_ALLOWED`).
+   *
+   * ```ts
+   * await Sandbox.setSnapshotAccountWide(snapshot.id, true)
+   * ```
+   */
+  static setSnapshotAccountWide(snapshotId: string, accountWide: boolean, opts?: ConnectionOpts): Promise<SandboxSnapshot> {
+    return new PlatformClient(opts ?? {}).patch(`/api/sandbox-snapshots/${encodeURIComponent(snapshotId)}`, { accountWide })
   }
   static setSnapshotWarmPool(snapshotId: string, poolSize: number, opts?: ConnectionOpts): Promise<SandboxSnapshot> {
     return new PlatformClient(opts ?? {}).patch(`/api/sandbox-snapshots/${encodeURIComponent(snapshotId)}`, { poolSize })

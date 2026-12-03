@@ -311,7 +311,23 @@ finally:
 
 `fork()` returns one entry per requested copy, in order: `{ sandbox, info }` (Python: a `ForkResult` with `sandbox` and `info`) or `{ error }` for a copy that could not be made, e.g. because of the account's sandbox limit. Each copy counts as a sandbox start against that limit and is billed like its source. A sandbox with a volume attached cannot be forked (`ConflictError`).
 
-A snapshot restores only in its own project and region. The user who took it and the members of its project can restore it. `Sandbox.restore(id)` starts the copy there. Naming any other project, with `Sandbox.restore(id, { projectId })` / `Sandbox.restore(id, project_id=...)` or `Sandbox.create({ snapshotId, projectId })`, fails with `403` (`SNAPSHOT_SCOPE`). A snapshot's `scope` field is always `'project'`. The `scope` option of `snapshot()` and `Sandbox.setSnapshotScope` / `Sandbox.set_snapshot_scope` are deprecated and change nothing; they remain so old code keeps running.
+A snapshot restores only in its own project and region. The user who took it and the members of its project can restore it. `Sandbox.restore(id)` starts the copy there. Naming any other project, with `Sandbox.restore(id, { projectId })` / `Sandbox.restore(id, project_id=...)` or `Sandbox.create({ snapshotId, projectId })`, fails with `403` (`SNAPSHOT_SCOPE`), unless the snapshot is account-wide (below). A snapshot's `scope` field is always `'project'`. The `scope` option of `snapshot()` and `Sandbox.setSnapshotScope` / `Sandbox.set_snapshot_scope` are deprecated and change nothing; they remain so old code keeps running.
+
+**Account-wide snapshots.** An account-wide snapshot restores in any project of any workspace with the same owner, still in its own region. Make one when you take it, or turn it on or off later; every snapshot carries `accountWide: true | false`:
+
+```ts
+const saved = await sandbox.snapshot('base', { accountWide: true })
+await Sandbox.restore(saved.id, { projectId: otherProjectId })    // a project of another workspace you own
+await Sandbox.setSnapshotAccountWide(saved.id, false)              // back to its own project only
+```
+
+```python
+saved = sandbox.snapshot("base", account_wide=True)
+Sandbox.restore(saved["id"], project_id=other_project_id)
+Sandbox.set_snapshot_account_wide(saved["id"], False)
+```
+
+An account that may not make account-wide snapshots gets `403` with `code` `ACCOUNT_SNAPSHOTS_NOT_ALLOWED` (`AuthenticationError`). Restoring one into a workspace with a different owner fails with `403` (`SNAPSHOT_SCOPE`).
 
 **Restoring with a volume.** `Sandbox.restore(id, { volumeId })` / `Sandbox.restore(id, volume_id=...)` mounts a volume at `/workspace` in the restored sandbox, so one snapshot (say, an agent with its tools loaded in memory) can start many sandboxes that each keep their own files. The volume must be in the snapshot's project and region and not attached elsewhere. Take that snapshot from a sandbox **without** a volume: a snapshot taken with one attached (`sourceVolume: true`) has that volume mounted in its saved memory and cannot take a different one. Snapshots from before this feature (`sourceVolume: null`) cannot take a volume either.
 
