@@ -37,7 +37,7 @@ Keep the root README short. Put language-specific setup in `packages/js/README.m
 
 When product facts change, update the root README and both package READMEs together. Keep product names, use cases, billing terms, runtime limits, links and package descriptions consistent; use each language's own method names and examples. Check that the npm tarball and Python distributions include the intended README and metadata before publishing.
 
-Use examples that check results and clean up sandboxes with `try/finally` or a Python context manager. Check examples against the public exports and method signatures. Describe runtime support as it exists: Firecracker microVM sandboxes, persistent files on volumes that can grow but not shrink, pause/resume that keeps memory and processes, snapshots (ready in about 2 s, restore in about 0.4 s) and fork; file watching and log streaming are not available yet.
+Use examples that check results and clean up sandboxes with `try/finally` or a Python context manager. Check examples against the public exports and method signatures. Describe runtime support as it exists: Firecracker microVM sandboxes, persistent files on volumes that can grow but not shrink, pause/resume that keeps files (processes end), snapshots that keep files (ready in about 2 s, restore in about 0.4 s) and fork, which copies a running sandbox's files into new sandboxes that boot fresh (no memory or running processes); file watching and log streaming are not available yet.
 
 ## Releases
 
