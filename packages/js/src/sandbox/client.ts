@@ -21,6 +21,8 @@ export interface SandboxInfo {
   internetAccess?: boolean
   /** With no internet: what is still reachable (`allowedHosts` at create); `[]` for none. */
   allowedHosts?: string[]
+  /** What the end of the lifetime does: `'delete'` or `'pause'` (see {@link SandboxOpts.onTimeout}); absent from older servers. */
+  onTimeout?: 'delete' | 'pause'
   cpus?: number
   memoryMb?: number
   metadata?: Record<string, string>
@@ -125,6 +127,15 @@ export interface SandboxOpts extends ConnectionOpts {
    */
   timeoutMs?: number
   /**
+   * What the end of the lifetime does. `'delete'` (default): the sandbox is deleted with its
+   * files. `'pause'`: it is paused instead, files only, like {@link Sandbox.pause} (compute
+   * billing stops, files and id stay); a resume runs with no lifetime until you set one with
+   * {@link Sandbox.setTimeout}. A safety net for a long-lived sandbox: keep moving the lifetime
+   * forward while it is in use. Firecracker sandboxes only (otherwise HTTP 400, `code`
+   * `ON_TIMEOUT_PAUSE_UNSUPPORTED`); not on the Pro trial (HTTP 403, `TRIAL_ON_TIMEOUT_PAUSE`).
+   */
+  onTimeout?: 'delete' | 'pause'
+  /**
    * Region to run the sandbox in, e.g. `'us-east-1'`.
    *
    * Leave it unset when attaching a volume: a volume is node-local, so the server
@@ -210,6 +221,7 @@ export class SandboxClient {
         snapshotId: opts?.snapshotId,
         size: opts?.size,
         timeoutMs,
+        ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}),
         projectId,
         metadata: opts?.metadata,
         envs: opts?.envs,
@@ -302,13 +314,13 @@ export class SandboxClient {
     return res.json() as Promise<SandboxInfo>
   }
 
-  protected static async setTimeoutSandbox(sandboxId: string, timeoutMs: number, opts?: ConnectionOpts): Promise<void> {
+  protected static async setTimeoutSandbox(sandboxId: string, timeoutMs: number, opts?: ConnectionOpts & { onTimeout?: 'delete' | 'pause' }): Promise<void> {
     const config = new ConnectionConfig(opts)
     const res = await fetch(`${config.apiUrl}/api/sandboxes/${encodeURIComponent(sandboxId)}/timeout`, {
       redirect: 'error',
       method: 'POST',
       headers: config.headers,
-      body: JSON.stringify({ timeoutMs }),
+      body: JSON.stringify({ timeoutMs, ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}) }),
     })
     if (!res.ok) await handleApiError(res)
   }

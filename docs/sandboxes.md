@@ -19,6 +19,7 @@ Lizard Sandboxes run as Firecracker microVMs, each with its own kernel. If a san
 | `size` | `size` | `'nano'` (0.5 vCPU / 1 GB, $0.00405/h; one vCPU held to half a core; `base`, `claude` and `codex` templates only), `'mini'` (1 vCPU / 2 GB, $0.0081/h; `base`, `claude`, `codex` and `interpreter` templates only), `'small'` (2 vCPU / 4 GB, $0.0162/h), `'medium'` (4 vCPU / 8 GB, $0.0324/h), `'large'` (8 vCPU / 16 GB, $0.0648/h) or `'big'` (16 vCPU / 32 GB, $0.1296/h; paid plans only; `base`, `claude`, `codex`, `interpreter` and `desktop` templates only); Nano, Mini and Big take no volume. Default `'medium'`, `'small'` on the Pro trial. The trial runs 1 Small, 2 Mini and 2 Nano at a time, in US regions only; Medium, Large and Big unlock after the first payment (403 `TRIAL_SANDBOX_SIZE` for Medium, `SANDBOX_SIZE_NOT_ALLOWED` for Large or Big, `TRIAL_SANDBOX_REGION`, or `TRIAL_SIZE_RUNNING` for a second Small or a third Mini or Nano). Ignored when restoring a snapshot |
 | `snapshotId` | `snapshot_id` | Create from a private saved snapshot; see [Snapshots](#pause-resume-snapshots-and-fork) |
 | `timeoutMs` | `timeout_ms` | Sandbox lifetime on `create()`; default 300,000 ms. On the Pro trial at most 3,600,000 (1 hour): `0` gets 1 hour, longer fails with 403 `TRIAL_SANDBOX_LIFETIME`, and `setTimeout` / `set_timeout` cannot move it past 1 hour from creation |
+| `onTimeout` | `on_timeout` | What the end of the lifetime does: `'delete'` (default) or `'pause'` (paused files only; a resume runs with no lifetime until `setTimeout` / `set_timeout` sets one). Also on `restore()` and `setTimeout` |
 | `envs` | `envs` | Environment variables set in the sandbox, visible to every command |
 | `metadata` | `metadata` | Your own string labels, returned by `getInfo()` / `get_info()` |
 | `region` | `region` | Region ID; default `us-east-1`, or the volume's or snapshot's region when you pass one |
@@ -32,7 +33,7 @@ Billing is flat by size, per second while the sandbox runs, including idle time.
 
 The default template is `base`. Choose a template from the current catalog. Enabled templates include `base`, `codex`, `interpreter` and `desktop` (see [Desktop](#desktop-computer-use)); availability depends on the region and pool capacity. `interpreter` includes Python and common data libraries. Check tool versions inside your sandbox. The public CLI does not provide a custom-template upload flow.
 
-The SDK and CLI default to a five-minute lifetime. The raw API and dashboard default to no expiration. Set an explicit lifetime: `timeoutMs: 0` at creation disables expiration; a positive value sets a deadline. `setTimeout` accepts 1000–2147483647 ms, not zero. Commands do not reset the deadline. This is not an idle timer.
+The SDK and CLI default to a five-minute lifetime. The raw API and dashboard default to no expiration. Set an explicit lifetime: `timeoutMs: 0` at creation disables expiration; a positive value sets a deadline. `setTimeout` accepts 1000–2147483647 ms, not zero. Commands do not reset the deadline. This is not an idle timer. By default the end of the lifetime deletes the sandbox; `onTimeout: 'pause'` / `on_timeout="pause"` (on create, restore and `setTimeout` / `set_timeout`) pauses it instead, files only, and a resume runs with no lifetime until one is set again. Firecracker sandboxes only (400 `ON_TIMEOUT_PAUSE_UNSUPPORTED`); not on the Pro trial (403 `TRIAL_ON_TIMEOUT_PAUSE`).
 
 ## Commands and output
 
@@ -237,7 +238,7 @@ Error codes: `volume_shrink_unsupported` (a smaller size), `volume_too_large` (a
 | --- | --- | --- |
 | Reconnect by ID | `Sandbox.connect(id)` | `Sandbox.connect(id)` |
 | Get status | `sandbox.getInfo()` | `sandbox.get_info()` |
-| Change lifetime | `sandbox.setTimeout(ms)` | `sandbox.set_timeout(ms)` |
+| Change lifetime | `sandbox.setTimeout(ms)` (`{ onTimeout }` optional) | `sandbox.set_timeout(ms)` (`on_timeout=` optional) |
 | List sandboxes in a project | `Sandbox.list({ projectId })` | `Sandbox.list(project_id=...)` |
 | Kill a sandbox | `sandbox.kill()` | `sandbox.kill()` |
 

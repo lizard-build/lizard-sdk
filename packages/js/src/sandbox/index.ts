@@ -378,9 +378,11 @@ export class Sandbox extends SandboxClient {
    * @param timeoutMs New timeout in milliseconds measured from now. On the Pro trial a sandbox
    * cannot live past 1 hour from its creation: a later deadline throws `AuthenticationError`
    * (HTTP 403, `code` `TRIAL_SANDBOX_LIFETIME`, with `latestExpiresAt`).
+   * @param opts.onTimeout What the end of the lifetime does from now on: `'delete'` or `'pause'`
+   * (see {@link SandboxOpts.onTimeout}). Left out: the sandbox keeps what it has.
    */
-  async setTimeout(timeoutMs: number, opts?: ConnectionOpts): Promise<void> {
-    return SandboxClient.setTimeoutSandbox(this.sandboxId, timeoutMs, this.resolveOpts(opts))
+  async setTimeout(timeoutMs: number, opts?: ConnectionOpts & { onTimeout?: 'delete' | 'pause' }): Promise<void> {
+    return SandboxClient.setTimeoutSandbox(this.sandboxId, timeoutMs, { ...this.resolveOpts(opts), ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}) })
   }
 
   /**
@@ -498,7 +500,7 @@ export class Sandbox extends SandboxClient {
    * snapshot's project and region). `size` starts it at another size: a snapshot taken since
    * 2026-11-11 starts at any size, an older one keeps its own (the sandbox's `size` shows which it got).
    */
-  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; projectId?: string; volumeId?: string; size?: 'nano' | 'mini' | 'small' | 'medium' | 'large' | 'big' }): Promise<Sandbox> {
+  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; onTimeout?: 'delete' | 'pause'; projectId?: string; volumeId?: string; size?: 'nano' | 'mini' | 'small' | 'medium' | 'large' | 'big' }): Promise<Sandbox> {
     const client = new PlatformClient(opts ?? {})
     const snapshot = await this.getSnapshot(snapshotId, opts)
     const result = await client.post<{ id: string; sandboxId?: string }>('/api/sandboxes', {
@@ -506,6 +508,7 @@ export class Sandbox extends SandboxClient {
       volumeId: opts?.volumeId,
       ...(opts?.size ? { size: opts.size } : {}),
       timeoutMs: opts?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS,
+      ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}),
     })
     return new this({ ...opts, sandboxId: result.sandboxId ?? result.id })
   }

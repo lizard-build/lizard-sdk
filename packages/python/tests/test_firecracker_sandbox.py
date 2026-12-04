@@ -308,3 +308,17 @@ def test_pause_never_asks_for_memory():
 def test_schedule_never_sends_keep_memory_true():
     assert "keepMemory" not in Sandbox._schedule_body(every="5m", command="x", keep_memory=True)
     assert Sandbox._schedule_body(every="5m", command="x", keep_memory=False)["keepMemory"] is False
+
+
+def test_on_timeout_is_sent_only_when_asked(monkeypatch):
+    sent = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: sent.append((url, kw["json"])) or httpx.Response(
+        201, json={"sandboxId": "s", "onTimeout": kw["json"].get("onTimeout", "delete")}))
+    Sandbox.create("base", project_id="p1", **CONFIG)
+    sb = Sandbox.create("base", project_id="p1", on_timeout="pause", **CONFIG)
+    assert "onTimeout" not in sent[0][1]
+    assert sent[1][1]["onTimeout"] == "pause"
+    sb.set_timeout(7_200_000)
+    sb.set_timeout(7_200_000, on_timeout="delete")
+    assert sent[2] == ("https://test.invalid/api/sandboxes/s/timeout", {"timeoutMs": 7_200_000})
+    assert sent[3][1] == {"timeoutMs": 7_200_000, "onTimeout": "delete"}

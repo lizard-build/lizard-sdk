@@ -78,6 +78,8 @@ class SandboxInfo:
     internet_access: bool | None = None
     #: With no internet: what is still reachable (``allowed_hosts`` at create).
     allowed_hosts: list[str] | None = None
+    #: What the end of the lifetime does: ``"delete"`` or ``"pause"``; None from older servers.
+    on_timeout: str | None = None
     cpus: int | None = None
     memory_mb: int | None = None
     metadata: dict[str, str] | None = None
@@ -104,6 +106,7 @@ def _to_sandbox_info(s: dict) -> SandboxInfo:
         price_per_hour=s.get("pricePerHour"),
         internet_access=s.get("internetAccess"),
         allowed_hosts=s.get("allowedHosts"),
+        on_timeout=s.get("onTimeout"),
         cpus=s.get("cpus"),
         memory_mb=s.get("memoryMb"),
         metadata=s.get("metadata"),
@@ -211,6 +214,7 @@ class Sandbox:
         environment: str | None = None,
         internet_access: bool = True,
         allowed_hosts: list[str] | None = None,
+        on_timeout: Literal["delete", "pause"] | None = None,
     ) -> "Sandbox":
         """
         Boot a new Lizard sandbox from the specified template.
@@ -264,6 +268,14 @@ class Sandbox:
             3,600,000 raises ``AuthenticationError`` (HTTP 403, ``code``
             ``TRIAL_SANDBOX_LIFETIME``). Longer lifetimes unlock after the first
             payment.
+        :param on_timeout: What the end of the lifetime does. ``"delete"``
+            (default): the sandbox is deleted with its files. ``"pause"``: it is
+            paused instead, files only, like :meth:`pause` (compute billing stops,
+            files and id stay); a resume runs with no lifetime until
+            :meth:`set_timeout` sets one. A safety net for a long-lived sandbox:
+            keep moving the lifetime forward while it is in use. Firecracker
+            sandboxes only (HTTP 400 ``ON_TIMEOUT_PAUSE_UNSUPPORTED``); not on the
+            Pro trial (HTTP 403 ``TRIAL_ON_TIMEOUT_PAUSE``).
         :param project: Project ID, slug, or name the sandbox belongs to.
         :param metadata: Your own key/value labels for the sandbox, returned by
             :meth:`get_info` and :meth:`list`.
@@ -355,6 +367,8 @@ class Sandbox:
             body["internetAccess"] = False
         if allowed_hosts:
             body["allowedHosts"] = list(allowed_hosts)
+        if on_timeout:
+            body["onTimeout"] = on_timeout
 
         res = httpx.post(
             f"{config.api_url}/api/sandboxes",
@@ -507,8 +521,11 @@ class Sandbox:
             handle_api_error(res.status_code, res.text)
         return True
 
-    def set_timeout(self, timeout_ms: int) -> None:
+    def set_timeout(self, timeout_ms: int, *, on_timeout: Literal["delete", "pause"] | None = None) -> None:
         """Extend or reduce the sandbox timeout (milliseconds from now).
+
+        ``on_timeout``: what the end of the lifetime does from now on, ``"delete"`` or
+        ``"pause"`` (see ``on_timeout`` on :meth:`create`); left out, the sandbox keeps what it has.
 
         On the Pro trial a sandbox cannot live past 1 hour from its creation: a
         later deadline raises ``AuthenticationError`` (HTTP 403, ``code``
@@ -519,7 +536,7 @@ class Sandbox:
         res = httpx.post(
             f"{self._config.api_url}/api/sandboxes/{_q(self.sandbox_id)}/timeout",
             headers=self._config.headers,
-            json={"timeoutMs": timeout_ms},
+            json={"timeoutMs": timeout_ms, **({"onTimeout": on_timeout} if on_timeout else {})},
             timeout=HTTP_TIMEOUT_S,
         )
         if not res.is_success:
@@ -723,7 +740,7 @@ class Sandbox:
             return pc.get(f"/api/sandbox-snapshots/{segment(snapshot_id)}")
 
     @classmethod
-    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, project_id: str | None = None, volume_id: str | None = None, size: Literal["nano", "mini", "small", "medium", "large", "big"] | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
+    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, on_timeout: Literal["delete", "pause"] | None = None, project_id: str | None = None, volume_id: str | None = None, size: Literal["nano", "mini", "small", "medium", "large", "big"] | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
         """Start a new sandbox from a snapshot, in its own region and, by default, its own
         project. An account-wide snapshot (``accountWide``) may be started in any project of any
         workspace with the same owner: pass that ``project_id``. A ``project_id`` for any other
@@ -736,6 +753,8 @@ class Sandbox:
         snapshot = cls.get_snapshot(snapshot_id, api_key=api_key, api_url=api_url)
         with PlatformClient(ConnectionConfig(api_key=api_key, api_url=api_url)) as client:
             body = {"snapshotId": snapshot_id, "region": snapshot["region"], "timeoutMs": timeout_ms}
+            if on_timeout:
+                body["onTimeout"] = on_timeout
             project = project_id or (None if volume_id else snapshot["projectId"])
             if project:
                 body["projectId"] = project

@@ -230,6 +230,22 @@ describe('internetAccess: false', () => {
   })
 })
 
+describe('onTimeout', () => {
+  it('is sent only when asked, on create and on setTimeout', async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(JSON.stringify({ sandboxId: 'o1', onTimeout: 'pause' }), { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+    await Sandbox.create({ projectId: 'p1', ...opts })
+    expect(body(fetch)).not.toHaveProperty('onTimeout')
+    const sb = await Sandbox.create({ projectId: 'p1', onTimeout: 'pause', ...opts })
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).onTimeout).toBe('pause')
+    await sb.setTimeout(7_200_000)
+    await sb.setTimeout(7_200_000, { onTimeout: 'delete' })
+    expect(String(fetch.mock.calls[2][0])).toBe(`${opts.apiUrl}/api/sandboxes/o1/timeout`)
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ timeoutMs: 7_200_000 })
+    expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toEqual({ timeoutMs: 7_200_000, onTimeout: 'delete' })
+  })
+})
+
 describe('allowedHosts', () => {
   it('is sent with no internet, and a server that ignored it gets its sandbox deleted', async () => {
     const ok = vi.fn(async (_url: unknown, _init?: RequestInit) =>

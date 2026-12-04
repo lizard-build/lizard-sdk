@@ -206,7 +206,7 @@ Lizard Sandboxes run as Firecracker microVMs, each with its own kernel. Use Pers
 
 Command results contain stdout, stderr, and the exit code. Command timeouts are limited to 1–600 seconds. The command options `envs`, `workdir` and `user` apply to that command; create-time `envs` apply to every command, and create-time `metadata` is returned by `get_info()`.
 
-The SDK and CLI default to a five-minute lifetime. The raw API and dashboard default to no expiration. Set an explicit lifetime: `timeout_ms=0` at creation disables expiration; a positive value sets a deadline. `set_timeout()` accepts 1000–2147483647 ms, not zero. Commands do not reset the deadline. This is not an idle timer.
+The SDK and CLI default to a five-minute lifetime. The raw API and dashboard default to no expiration. Set an explicit lifetime: `timeout_ms=0` at creation disables expiration; a positive value sets a deadline. `set_timeout()` accepts 1000–2147483647 ms, not zero. Commands do not reset the deadline. This is not an idle timer. By default the end of the lifetime deletes the sandbox; `on_timeout="pause"` (on `create()`, `restore()` and `set_timeout(ms, on_timeout=...)`) pauses it instead, files only, like `pause()`, and a resume runs with no lifetime until `set_timeout()` sets one. Keep moving the lifetime forward while the sandbox is in use and it is paused, not deleted, if that stops. Firecracker sandboxes only; not on the Pro trial (403 `TRIAL_ON_TIMEOUT_PAUSE`).
 
 ## Versions and API stability
 
