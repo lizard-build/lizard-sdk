@@ -140,8 +140,8 @@ class Sandbox:
     Run commands, read and write files, and expose HTTP ports in a sandbox. A
     sandbox boots in well under a second; :meth:`pause` and :meth:`resume` keep its
     files (processes restart), :meth:`snapshot` saves it in about 2 s and
-    :meth:`restore` starts a copy in about 0.4 s, and :meth:`fork` clones a running
-    sandbox, processes and all.
+    :meth:`restore` starts a copy in about 0.4 s, and :meth:`fork` copies a running
+    sandbox's files into new sandboxes that boot fresh (no memory or running processes).
 
     Sandboxes are **ephemeral**: killing one, or letting it hit its timeout,
     discards everything written inside it. State that has to outlive a sandbox
@@ -612,11 +612,13 @@ class Sandbox:
             self.close()
 
     def fork(self, *, count: int = 1, timeout_ms: int = 0) -> "list[ForkResult]":
-        """Clone this running sandbox ``count`` times (1-100).
+        """Copy this running sandbox's files into ``count`` new sandboxes (1-100).
 
-        Each fork is a copy of the microVM at this instant -- memory, running
-        processes and files -- and is billed like its source. The source keeps
-        running. Each copy counts as a sandbox start, so the account's
+        Each copy boots fresh with the source's files, size, env and network: no
+        memory and no running processes are copied, so start processes or re-run
+        setup steps in each copy. Each copy is billed like its source. The source
+        keeps running, with its id and expiration (it is frozen for a moment during
+        the capture). Each copy counts as a sandbox start, so the account's
         running-sandbox limit is the real cap.
 
         Returns one :class:`ForkResult` per requested fork, in order: its

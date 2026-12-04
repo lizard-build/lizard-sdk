@@ -145,7 +145,7 @@ Lizard Sandboxes run as Firecracker microVMs, each with its own kernel. Use Pers
 
 - `pause()` keeps the sandbox's files (about a second; processes end, `resume()` boots it fresh).
 - `snapshot()` saves a running sandbox's files (a restored copy boots fresh) and is ready in about 2 s; `Sandbox.restore()` starts a copy in about 0.4 s.
-- `fork()` clones a running sandbox, processes and all.
+- `fork()` copies a running sandbox's files into new sandboxes; each copy boots fresh (no memory or running processes), and the source keeps running.
 
 See the [snapshot guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#pause-resume-snapshots-and-fork). File watching and sandbox log streaming are not available yet. A volume can grow but not shrink, and a sandbox with a volume attached cannot be forked.
 

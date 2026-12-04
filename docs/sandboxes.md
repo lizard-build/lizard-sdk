@@ -149,7 +149,7 @@ An `Execution` has `stdout`, `stderr`, `results` (rich output: the value of the 
 - **Timeouts.** `timeoutMs` / `timeout_ms` (default 60 s) bounds one call. A Python kernel that runs past it is interrupted, keeps its state, and the result's `error.name` is `TimeoutError`.
 - **`envs`** apply to that one call.
 - **Other languages.** `bash` and `javascript` run each call as a fresh process: no state carries over and `results` stays empty. `javascript` needs `node`; the `interpreter` template ships Node 22. On a template without Jupyter (e.g. `base`), Python also runs as a fresh process per call.
-- Kernels live in the microVM, so they survive `pause()`/`resume()` and are copied by `snapshot()` and `fork()`.
+- Kernels live in the sandbox's memory, so their variables do not survive `pause()`/`resume()` and are not copied by `snapshot()` or `fork()`: those keep files only. Re-run your setup code in the resumed, restored or forked sandbox (or save what you need to files).
 
 ## HTTP ports
 
@@ -245,14 +245,14 @@ Error codes: `volume_shrink_unsupported` (a smaller size), `volume_too_large` (a
 
 ## Pause, resume, snapshots and fork
 
-Pause and snapshots keep **files**: running processes end, and a resumed or restored sandbox boots fresh with them. Fork copies a running sandbox live, processes and all.
+Pause, snapshots and fork keep **files**: running processes end, and a resumed, restored or forked sandbox boots fresh with them. A fork copies a running sandbox's files into new sandboxes; each copy boots fresh (no memory or running processes), and the source keeps running.
 
 | Operation | TypeScript | Python | Notes |
 | --- | --- | --- | --- |
 | Pause / resume | `pause()`, `resume()`, `waitForStatus(s)` | `pause()`, `resume()`, `wait_for_status(s)` | Same ID and files (~1 s at any RAM); processes end and the resume boots fresh |
 | Snapshot | `snapshot(name)` | `snapshot(name)` | `ready` when the call returns (about 2 s); the source keeps running |
 | Restore | `Sandbox.restore(snapshotId)` | `Sandbox.restore(snapshot_id)` | A new sandbox from the snapshot in about 0.4 s, in the snapshot's own project; restore as often as you like |
-| Fork | `fork({ count })` | `fork(count=...)` | 1–100 live copies of a running sandbox, within the account's running-sandbox limit; the source keeps running |
+| Fork | `fork({ count })` | `fork(count=...)` | 1–100 copies of a running sandbox's files, each booting fresh, within the account's running-sandbox limit; the source keeps running with its ID and expiration |
 
 ```ts
 const source = await Sandbox.create('base', { projectId })
@@ -309,7 +309,7 @@ finally:
     source.kill()
 ```
 
-`fork()` returns one entry per requested copy, in order: `{ sandbox, info }` (Python: a `ForkResult` with `sandbox` and `info`) or `{ error }` for a copy that could not be made, e.g. because of the account's sandbox limit. Each copy counts as a sandbox start against that limit and is billed like its source. A sandbox with a volume attached cannot be forked (`ConflictError`).
+`fork()` returns one entry per requested copy, in order: `{ sandbox, info }` (Python: a `ForkResult` with `sandbox` and `info`) or `{ error }` for a copy that could not be made, e.g. because of the account's sandbox limit. Each copy counts as a sandbox start against that limit and is billed like its source. Each copy boots fresh with the source's files, size, env and network, so start the processes you need again in each copy (the counter above does not run in the forks). The source is frozen for a moment during the capture, then keeps running. A sandbox with a volume attached cannot be forked (`ConflictError`).
 
 A snapshot restores only in its own project and region. The user who took it and the members of its project can restore it. `Sandbox.restore(id)` starts the copy there. Naming any other project, with `Sandbox.restore(id, { projectId })` / `Sandbox.restore(id, project_id=...)` or `Sandbox.create({ snapshotId, projectId })`, fails with `403` (`SNAPSHOT_SCOPE`), unless the snapshot is account-wide (below). A snapshot's `scope` field is always `'project'`. The `scope` option of `snapshot()` and `Sandbox.setSnapshotScope` / `Sandbox.set_snapshot_scope` are deprecated and change nothing; they remain so old code keeps running.
 
@@ -329,7 +329,7 @@ Sandbox.set_snapshot_account_wide(saved["id"], False)
 
 An account that may not make account-wide snapshots gets `403` with `code` `ACCOUNT_SNAPSHOTS_NOT_ALLOWED` (`AuthenticationError`). Restoring one into a workspace with a different owner fails with `403` (`SNAPSHOT_SCOPE`).
 
-**Restoring with a volume.** `Sandbox.restore(id, { volumeId })` / `Sandbox.restore(id, volume_id=...)` mounts a volume at `/workspace` in the restored sandbox, so one snapshot (say, an agent with its tools loaded in memory) can start many sandboxes that each keep their own files. The volume must be in the snapshot's project and region and not attached elsewhere. Take that snapshot from a sandbox **without** a volume: a snapshot taken with one attached (`sourceVolume: true`) has that volume mounted in its saved memory and cannot take a different one. Snapshots from before this feature (`sourceVolume: null`) cannot take a volume either.
+**Restoring with a volume.** `Sandbox.restore(id, { volumeId })` / `Sandbox.restore(id, volume_id=...)` mounts a volume at `/workspace` in the restored sandbox, so one snapshot (say, an agent with its tools installed) can start many sandboxes that each keep their own files. The volume must be in the snapshot's project and region and not attached elsewhere. Take that snapshot from a sandbox **without** a volume: a snapshot taken with one attached (`sourceVolume: true`) has that volume mounted in its saved memory and cannot take a different one. Snapshots from before this feature (`sourceVolume: null`) cannot take a volume either.
 
 **Scoped API keys.** A key limited to a workspace or project sees, restores and deletes only the snapshots inside its scope.
 

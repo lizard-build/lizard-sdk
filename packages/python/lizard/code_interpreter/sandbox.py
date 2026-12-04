@@ -43,8 +43,10 @@ class CodeSandbox(Sandbox):
     - ``stdout``/``stderr`` are delivered in the chunks the kernel or process
       produced them, not per character.
 
-    Kernels live inside the sandbox's microVM, so pause/resume, snapshots and
-    forks keep their state.
+    Kernels live in the sandbox's memory, and pause/resume, snapshots and forks
+    keep files only: a resumed, restored or forked sandbox starts new kernels
+    with no variables. Re-run your setup code there (or save what you need to
+    files).
 
     Example::
 
