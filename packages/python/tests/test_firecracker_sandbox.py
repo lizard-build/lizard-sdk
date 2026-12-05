@@ -322,3 +322,17 @@ def test_on_timeout_is_sent_only_when_asked(monkeypatch):
     sb.set_timeout(7_200_000, on_timeout="delete")
     assert sent[2] == ("https://test.invalid/api/sandboxes/s/timeout", {"timeoutMs": 7_200_000})
     assert sent[3][1] == {"timeoutMs": 7_200_000, "onTimeout": "delete"}
+
+
+def test_idle_timeout_is_sent_only_when_asked(monkeypatch):
+    sent = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: sent.append((url, kw["json"])) or httpx.Response(
+        201, json={"sandboxId": "s", "idleTimeoutMs": kw["json"].get("idleTimeoutMs")}))
+    Sandbox.create("base", project_id="p1", **CONFIG)
+    sb = Sandbox.create("base", project_id="p1", idle_timeout_ms=900_000, **CONFIG)
+    assert "idleTimeoutMs" not in sent[0][1]
+    assert sent[1][1]["idleTimeoutMs"] == 900_000
+    sb.set_idle_timeout(3_600_000)
+    sb.set_idle_timeout(None)
+    assert sent[2] == ("https://test.invalid/api/sandboxes/s/idle-timeout", {"idleTimeoutMs": 3_600_000})
+    assert sent[3][1] == {"idleTimeoutMs": None}

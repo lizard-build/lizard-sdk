@@ -80,6 +80,8 @@ class SandboxInfo:
     allowed_hosts: list[str] | None = None
     #: What the end of the lifetime does: ``"delete"`` or ``"pause"``; None from older servers.
     on_timeout: str | None = None
+    #: Paused (files only) once idle this long, in ms; None: never.
+    idle_timeout_ms: int | None = None
     cpus: int | None = None
     memory_mb: int | None = None
     metadata: dict[str, str] | None = None
@@ -107,6 +109,7 @@ def _to_sandbox_info(s: dict) -> SandboxInfo:
         internet_access=s.get("internetAccess"),
         allowed_hosts=s.get("allowedHosts"),
         on_timeout=s.get("onTimeout"),
+        idle_timeout_ms=s.get("idleTimeoutMs"),
         cpus=s.get("cpus"),
         memory_mb=s.get("memoryMb"),
         metadata=s.get("metadata"),
@@ -215,6 +218,7 @@ class Sandbox:
         internet_access: bool = True,
         allowed_hosts: list[str] | None = None,
         on_timeout: Literal["delete", "pause"] | None = None,
+        idle_timeout_ms: int | None = None,
     ) -> "Sandbox":
         """
         Boot a new Lizard sandbox from the specified template.
@@ -276,6 +280,15 @@ class Sandbox:
             keep moving the lifetime forward while it is in use. Firecracker
             sandboxes only (HTTP 400 ``ON_TIMEOUT_PAUSE_UNSUPPORTED``); not on the
             Pro trial (HTTP 403 ``TRIAL_ON_TIMEOUT_PAUSE``).
+        :param idle_timeout_ms: Pause the sandbox, files only like :meth:`pause`,
+            once it has been idle this long: 60000 (1 minute) to 604800000
+            (7 days). Off by default. Idle means, the whole time: almost no CPU,
+            almost nothing sent and no calls on the sandbox through the API
+            (commands, files, processes...; reading its info does not count). A
+            resume starts the clock again. Running programs stop at the pause.
+            Change it later with :meth:`set_idle_timeout`. Firecracker sandboxes
+            only (HTTP 400 ``IDLE_PAUSE_UNSUPPORTED``); not every account has it
+            yet (HTTP 403 ``IDLE_PAUSE_UNAVAILABLE``).
         :param project: Project ID, slug, or name the sandbox belongs to.
         :param metadata: Your own key/value labels for the sandbox, returned by
             :meth:`get_info` and :meth:`list`.
@@ -369,6 +382,8 @@ class Sandbox:
             body["allowedHosts"] = list(allowed_hosts)
         if on_timeout:
             body["onTimeout"] = on_timeout
+        if idle_timeout_ms:
+            body["idleTimeoutMs"] = idle_timeout_ms
 
         res = httpx.post(
             f"{config.api_url}/api/sandboxes",
@@ -537,6 +552,23 @@ class Sandbox:
             f"{self._config.api_url}/api/sandboxes/{_q(self.sandbox_id)}/timeout",
             headers=self._config.headers,
             json={"timeoutMs": timeout_ms, **({"onTimeout": on_timeout} if on_timeout else {})},
+            timeout=HTTP_TIMEOUT_S,
+        )
+        if not res.is_success:
+            from ..errors import handle_api_error
+            handle_api_error(res.status_code, res.text)
+
+    def set_idle_timeout(self, idle_timeout_ms: int | None) -> None:
+        """Pause this sandbox automatically, files only, once it has been idle this long
+        (60000 to 604800000 ms; see ``idle_timeout_ms`` on :meth:`create`). ``None`` (or 0):
+        never pause it for being idle.
+        """
+        import httpx
+
+        res = httpx.post(
+            f"{self._config.api_url}/api/sandboxes/{_q(self.sandbox_id)}/idle-timeout",
+            headers=self._config.headers,
+            json={"idleTimeoutMs": idle_timeout_ms or None},
             timeout=HTTP_TIMEOUT_S,
         )
         if not res.is_success:
@@ -740,7 +772,7 @@ class Sandbox:
             return pc.get(f"/api/sandbox-snapshots/{segment(snapshot_id)}")
 
     @classmethod
-    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, on_timeout: Literal["delete", "pause"] | None = None, project_id: str | None = None, volume_id: str | None = None, size: Literal["nano", "mini", "small", "medium", "large", "big"] | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
+    def restore(cls, snapshot_id: str, *, timeout_ms: int = DEFAULT_SANDBOX_TIMEOUT_MS, on_timeout: Literal["delete", "pause"] | None = None, idle_timeout_ms: int | None = None, project_id: str | None = None, volume_id: str | None = None, size: Literal["nano", "mini", "small", "medium", "large", "big"] | None = None, api_key: str | None = None, api_url: str | None = None) -> "Sandbox":
         """Start a new sandbox from a snapshot, in its own region and, by default, its own
         project. An account-wide snapshot (``accountWide``) may be started in any project of any
         workspace with the same owner: pass that ``project_id``. A ``project_id`` for any other
@@ -755,6 +787,8 @@ class Sandbox:
             body = {"snapshotId": snapshot_id, "region": snapshot["region"], "timeoutMs": timeout_ms}
             if on_timeout:
                 body["onTimeout"] = on_timeout
+            if idle_timeout_ms:
+                body["idleTimeoutMs"] = idle_timeout_ms
             project = project_id or (None if volume_id else snapshot["projectId"])
             if project:
                 body["projectId"] = project

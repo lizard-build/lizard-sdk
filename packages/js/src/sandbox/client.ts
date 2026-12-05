@@ -23,6 +23,8 @@ export interface SandboxInfo {
   allowedHosts?: string[]
   /** What the end of the lifetime does: `'delete'` or `'pause'` (see {@link SandboxOpts.onTimeout}); absent from older servers. */
   onTimeout?: 'delete' | 'pause'
+  /** Paused (files only) once idle this long, see {@link SandboxOpts.idleTimeoutMs}; `null` or absent: never. */
+  idleTimeoutMs?: number | null
   cpus?: number
   memoryMb?: number
   metadata?: Record<string, string>
@@ -136,6 +138,15 @@ export interface SandboxOpts extends ConnectionOpts {
    */
   onTimeout?: 'delete' | 'pause'
   /**
+   * Pause the sandbox, files only like {@link Sandbox.pause}, once it has been idle this long:
+   * 60_000 (1 minute) to 604_800_000 (7 days). Off by default. Idle means, the whole time: almost
+   * no CPU (under 0.1 vCPU), almost nothing sent (under 2 KB/s) and no calls on the sandbox
+   * through the API (commands, files, processes...; reading its info does not count). A resume
+   * starts the clock again. Running programs stop at the pause, so it suits sandboxes driven from
+   * outside. Change it later with {@link Sandbox.setIdleTimeout}. Firecracker sandboxes only (HTTP 400, `code` `IDLE_PAUSE_UNSUPPORTED`); not every account has it yet (HTTP 403, `IDLE_PAUSE_UNAVAILABLE`).
+   */
+  idleTimeoutMs?: number
+  /**
    * Region to run the sandbox in, e.g. `'us-east-1'`.
    *
    * Leave it unset when attaching a volume: a volume is node-local, so the server
@@ -222,6 +233,7 @@ export class SandboxClient {
         size: opts?.size,
         timeoutMs,
         ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}),
+        ...(opts?.idleTimeoutMs ? { idleTimeoutMs: opts.idleTimeoutMs } : {}),
         projectId,
         metadata: opts?.metadata,
         envs: opts?.envs,
@@ -321,6 +333,17 @@ export class SandboxClient {
       method: 'POST',
       headers: config.headers,
       body: JSON.stringify({ timeoutMs, ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}) }),
+    })
+    if (!res.ok) await handleApiError(res)
+  }
+
+  protected static async setIdleTimeoutSandbox(sandboxId: string, idleTimeoutMs: number | null, opts?: ConnectionOpts): Promise<void> {
+    const config = new ConnectionConfig(opts)
+    const res = await fetch(`${config.apiUrl}/api/sandboxes/${encodeURIComponent(sandboxId)}/idle-timeout`, {
+      redirect: 'error',
+      method: 'POST',
+      headers: config.headers,
+      body: JSON.stringify({ idleTimeoutMs: idleTimeoutMs || null }),
     })
     if (!res.ok) await handleApiError(res)
   }

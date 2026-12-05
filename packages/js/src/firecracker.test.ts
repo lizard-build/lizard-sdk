@@ -246,6 +246,22 @@ describe('onTimeout', () => {
   })
 })
 
+describe('idleTimeoutMs', () => {
+  it('is sent only when asked, on create and on setIdleTimeout', async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response(JSON.stringify({ sandboxId: 'i1', idleTimeoutMs: 900_000 }), { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+    await Sandbox.create({ projectId: 'p1', ...opts })
+    expect(body(fetch)).not.toHaveProperty('idleTimeoutMs')
+    const sb = await Sandbox.create({ projectId: 'p1', idleTimeoutMs: 900_000, ...opts })
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).idleTimeoutMs).toBe(900_000)
+    await sb.setIdleTimeout(3_600_000)
+    await sb.setIdleTimeout(null)
+    expect(String(fetch.mock.calls[2][0])).toBe(`${opts.apiUrl}/api/sandboxes/i1/idle-timeout`)
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ idleTimeoutMs: 3_600_000 })
+    expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toEqual({ idleTimeoutMs: null })
+  })
+})
+
 describe('allowedHosts', () => {
   it('is sent with no internet, and a server that ignored it gets its sandbox deleted', async () => {
     const ok = vi.fn(async (_url: unknown, _init?: RequestInit) =>

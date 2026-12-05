@@ -386,6 +386,17 @@ export class Sandbox extends SandboxClient {
   }
 
   /**
+   * Pause this sandbox automatically, files only, once it has been idle this long (see
+   * {@link SandboxOpts.idleTimeoutMs}).
+   *
+   * @param idleTimeoutMs 60_000 (1 minute) to 604_800_000 (7 days), or `null` (or 0) to never
+   * pause it for being idle.
+   */
+  async setIdleTimeout(idleTimeoutMs: number | null, opts?: ConnectionOpts): Promise<void> {
+    return SandboxClient.setIdleTimeoutSandbox(this.sandboxId, idleTimeoutMs, this.resolveOpts(opts))
+  }
+
+  /**
    * The token that opens this sandbox's published ports. Set by {@link getHost}
    * and {@link exposePort}; send it as the `X-Lizard-Access-Token` header.
    */
@@ -500,7 +511,7 @@ export class Sandbox extends SandboxClient {
    * snapshot's project and region). `size` starts it at another size: a snapshot taken since
    * 2026-11-11 starts at any size, an older one keeps its own (the sandbox's `size` shows which it got).
    */
-  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; onTimeout?: 'delete' | 'pause'; projectId?: string; volumeId?: string; size?: 'nano' | 'mini' | 'small' | 'medium' | 'large' | 'big' }): Promise<Sandbox> {
+  static async restore(snapshotId: string, opts?: ConnectionOpts & { timeoutMs?: number; onTimeout?: 'delete' | 'pause'; idleTimeoutMs?: number; projectId?: string; volumeId?: string; size?: 'nano' | 'mini' | 'small' | 'medium' | 'large' | 'big' }): Promise<Sandbox> {
     const client = new PlatformClient(opts ?? {})
     const snapshot = await this.getSnapshot(snapshotId, opts)
     const result = await client.post<{ id: string; sandboxId?: string }>('/api/sandboxes', {
@@ -509,6 +520,7 @@ export class Sandbox extends SandboxClient {
       ...(opts?.size ? { size: opts.size } : {}),
       timeoutMs: opts?.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS,
       ...(opts?.onTimeout ? { onTimeout: opts.onTimeout } : {}),
+      ...(opts?.idleTimeoutMs ? { idleTimeoutMs: opts.idleTimeoutMs } : {}),
     })
     return new this({ ...opts, sandboxId: result.sandboxId ?? result.id })
   }

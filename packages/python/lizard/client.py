@@ -111,6 +111,7 @@ class Lizard:
         lizard_token: str | None = None,
         environment: str | None = None,
         on_timeout: Literal["delete", "pause"] | None = None,
+        idle_timeout_ms: int | None = None,
     ) -> Sandbox:
         """Create a new sandbox in this client's project.
 
@@ -154,6 +155,7 @@ class Lizard:
             lizard_token=lizard_token,
             environment=environment,
             on_timeout=on_timeout,
+            idle_timeout_ms=idle_timeout_ms,
             project_id=self.project_id(),
         )
 
