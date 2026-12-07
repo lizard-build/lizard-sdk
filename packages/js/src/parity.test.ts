@@ -142,6 +142,16 @@ describe('provisioning surfaces', () => {
     ])
   })
 
+  it('reads GitHub Actions runner capacity', async () => {
+    const calls = stubFetch([{ body: { enabled: true, at: 'x', account: { jobsLimit: 2 }, sizes: [
+      { size: 'medium', label: 'lizard-medium-ubuntu-2404', vcpus: 4, active: 1, queued: 1, oldestQueueWaitSeconds: 12, available: 0, limitedBy: 'account-jobs' },
+    ], pool: { vcpuFree: 60 } } }])
+    const cap = await new Lizard(opts).githubActions.capacity()
+    expect(calls[0].url).toBe(`${API}/api/gha/capacity`)
+    expect(calls[0].method).toBe('GET')
+    expect(cap.sizes[0].limitedBy).toBe('account-jobs')
+  })
+
   it('lists regions and reads the balance', async () => {
     stubFetch([{ body: [{ id: 'us-east-1' }] }])
     expect((await new Lizard(opts).regions.list())[0].id).toBe('us-east-1')

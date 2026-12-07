@@ -5,6 +5,7 @@ from typing import Literal
 from .config import ConnectionConfig
 from .platform.storage import StorageAPI
 from .platform.github import GitHubAPI
+from .platform.github_actions import GitHubActionsAPI
 from .platform.git import GitAPI
 from .errors import LizardError
 from .platform import (
@@ -85,6 +86,8 @@ class Lizard:
         self.metrics = MetricsAPI(_pc)
         self.storage = StorageAPI(_pc)
         self.github = GitHubAPI(_pc)
+        #: GitHub Actions on Lizard runners: ``capacity()`` before dispatching a job.
+        self.github_actions = GitHubActionsAPI(_pc)
         #: Lizard Git (lizard.build/git): repositories, issues, pull requests, reviews, CI runs,
         #: releases, webhooks, branch rules. Needs a key with no scopes. ``git_url`` (or
         #: LIZARD_GIT_URL) points it elsewhere.

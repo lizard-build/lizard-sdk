@@ -193,6 +193,31 @@ def test_regions_and_balance(calls):
     assert client.billing.balance().hourly_rate_cents == 22
 
 
+CAPACITY = {
+    "enabled": True, "at": "2026-12-07T10:00:00.000Z",
+    "account": {"vcpuActive": 4, "vcpuLimit": 8, "jobsActive": 1, "jobsLimit": 2, "vcpuQueued": 4,
+                "jobsQueued": 1, "oldestQueueWaitSeconds": 12, "trial": False},
+    "sizes": [
+        {"size": "small", "label": "lizard-small-ubuntu-2404", "vcpus": 2, "active": 0, "queued": 0,
+         "oldestQueueWaitSeconds": None, "available": 0, "limitedBy": "account-jobs"},
+        {"size": "medium", "label": "lizard-medium-ubuntu-2404", "vcpus": 4, "active": 1, "queued": 1,
+         "oldestQueueWaitSeconds": 12, "available": 0, "limitedBy": "account-jobs"},
+    ],
+    "pool": {"vcpus": 234, "vcpuUsed": 174, "vcpuFree": 60, "updatedAt": None, "regions": []},
+}
+
+
+def test_github_actions_capacity(calls):
+    seed(calls, CAPACITY)
+    cap = lz.Lizard(**KW).github_actions.capacity()
+    assert calls[0]["url"] == "/api/gha/capacity" and calls[0]["method"] == "GET"
+    assert cap.jobs_limit == 2 and cap.oldest_queue_wait_seconds == 12
+    medium = cap.size("medium")
+    assert medium.queued == 1 and medium.available == 0 and medium.limited_by == "account-jobs"
+    assert cap.size("lizard-small-ubuntu-2404").size == "small"
+    assert cap.pool["vcpuFree"] == 60
+
+
 def test_subscription_is_parsed(calls):
     seed(calls, {"plan": "pro", "status": "trialing", "isOwner": False, "priceCents": 1900, "taxIncluded": True,
                  "includedCents": 1900,

@@ -55,6 +55,8 @@ export type {
 
 export { StorageAPI } from './platform/storage'
 export { GitHubAPI } from './platform/github'
+export { GitHubActionsAPI } from './platform/github-actions'
+export type { RunnerCapacity, RunnerSizeCapacity, RunnerLimit } from './platform/github-actions'
 export {
   GitAPI, GitClient, GitReposAPI, GitIssuesOnlyAPI, GitPullsAPI, GitActionsAPI, GitSecretsAPI, GitCollaboratorsAPI,
   GitWebhooksAPI, GitEnvironmentsAPI, GitVariablesAPI, GitBranchRulesAPI, GitLabelsAPI, GitReleasesAPI, GitStatusesAPI, GitNotificationsAPI, GitTokensAPI, DEFAULT_GIT_URL,

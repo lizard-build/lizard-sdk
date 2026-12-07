@@ -25,3 +25,5 @@ export type {
 
 export { StorageAPI } from './storage'
 export { GitHubAPI } from './github'
+export { GitHubActionsAPI } from './github-actions'
+export type { RunnerCapacity, RunnerSizeCapacity, RunnerLimit } from './github-actions'

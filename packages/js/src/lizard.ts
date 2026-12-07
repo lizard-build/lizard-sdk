@@ -1,5 +1,6 @@
 import { StorageAPI } from './platform/storage'
 import { GitHubAPI } from './platform/github'
+import { GitHubActionsAPI } from './platform/github-actions'
 import { GitAPI } from './platform/git'
 import { ConnectionConfig, type ConnectionOpts } from './config'
 import { LizardError } from './errors'
@@ -88,6 +89,8 @@ export class Lizard {
   readonly metrics: MetricsAPI
   readonly storage: StorageAPI
   readonly github: GitHubAPI
+  /** GitHub Actions on Lizard runners: `capacity()` before dispatching a job. Needs a key with no scopes. */
+  readonly githubActions: GitHubActionsAPI
   /**
    * Lizard Git (lizard.build/git): repositories, issues, pull requests, reviews, CI runs,
    * releases, webhooks, branch rules. Needs a key with no scopes.
@@ -111,6 +114,7 @@ export class Lizard {
     this.metrics = new MetricsAPI(platform)
     this.storage = new StorageAPI(platform)
     this.github = new GitHubAPI(platform)
+    this.githubActions = new GitHubActionsAPI(platform)
     this.git = new GitAPI(this.config, opts.gitUrl)
   }
 
