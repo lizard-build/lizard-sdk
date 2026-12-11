@@ -64,7 +64,7 @@ class GitClient:
     def __init__(self, config: ConnectionConfig, url: str | None = None) -> None:
         self.config = config
         self.url = (url or os.environ.get("LIZARD_GIT_URL") or DEFAULT_GIT_URL).rstrip("/")
-        self._http = httpx.Client(base_url=self.url, headers={"X-API-Key": config.api_key}, timeout=HTTP_TIMEOUT_S)
+        self._http = httpx.Client(base_url=self.url, headers=config.auth_headers, timeout=HTTP_TIMEOUT_S)
 
     def close(self) -> None:
         self._http.close()

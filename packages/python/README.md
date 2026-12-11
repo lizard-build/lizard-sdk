@@ -190,7 +190,7 @@ harbor run -d terminal-bench@2.0 -a oracle -n 1 \
 
 ## Configuration
 
-The SDK reads `LIZARD_API_KEY` and, optionally, `LIZARD_API_URL` (default: `https://lizard.build`). You can also pass `api_key` and `api_url` to the constructor or static sandbox methods.
+The SDK reads `LIZARD_API_KEY` and, optionally, `LIZARD_API_URL` (default: `https://lizard.build`). You can also pass `api_key` and `api_url` to the constructor or static sandbox methods. With neither a key passed nor `LIZARD_API_KEY` set, it uses the sign-in of the `lizard` CLI (`lizard login`, saved in `~/.lizard/config.json`), so a machine where the CLI is signed in needs no separate key.
 
 Lizard Git (`lizard.git`: repositories, pull requests, CI and the rest) reads `LIZARD_GIT_URL` (default `https://lizard.build/git`) and needs a key with no scopes. See the [Lizard Git guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/platform.md#lizard-git).
 
