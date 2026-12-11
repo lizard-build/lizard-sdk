@@ -67,7 +67,7 @@ class PlatformClient:
         return self._json(self._http.request(method, path, content=data, headers={"Content-Type": content_type}))
 
     def post_file(self, path: str, filename: str, data: bytes, extra: dict[str, str] | None = None) -> Any:
-        with httpx.Client(headers={"X-API-Key": self._config.api_key}, timeout=120) as client:
+        with httpx.Client(headers=self._config.auth_headers, timeout=120) as client:
             return self._json(client.post(self._config.api_url + path, files={"file": (filename, data)}, data=extra or {}))
 
     def events(self, path: str, *, method: str = "GET", body: Any = None, timeout: float | None = None) -> Iterator[dict]:

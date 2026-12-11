@@ -50,7 +50,7 @@ export class PlatformClient {
   postForm<T>(path: string, form: FormData): Promise<T> {
     return fetch(`${this.config.apiUrl}${path}`, {
       redirect: 'error',
-      method: 'POST', headers: { 'X-API-Key': this.config.apiKey }, body: form,
+      method: 'POST', headers: this.config.authHeaders, body: form,
       signal: AbortSignal.timeout(this.config.requestTimeoutMs),
     }).then(res => this.json<T>(res))
   }

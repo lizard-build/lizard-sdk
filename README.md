@@ -33,6 +33,8 @@ Start with Lizard Pro or its trial; see [billing and trial terms](https://lizard
 export LIZARD_API_KEY="your-api-key"
 ```
 
+If the `lizard` CLI is signed in on this machine (`lizard login`), you can skip the key: the SDK uses that sign-in when `LIZARD_API_KEY` is not set.
+
 ### TypeScript
 
 ```ts

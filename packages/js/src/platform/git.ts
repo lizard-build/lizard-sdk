@@ -157,7 +157,7 @@ export class GitClient {
   }
   async raw(method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<Response> {
     const res = await fetch(this.url + path, {
-      method, body, headers: { 'X-API-Key': this.config.apiKey, ...headers },
+      method, body, headers: { ...this.config.authHeaders, ...headers },
       redirect: 'error', // a redirect would carry the key to wherever it points
       signal: AbortSignal.timeout(this.config.requestTimeoutMs),
     })

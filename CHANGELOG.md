@@ -6,6 +6,7 @@ From 1.0.0 the SDK follows [semantic versioning](https://semver.org): a change t
 
 ## Unreleased
 
+- No key passed and `LIZARD_API_KEY` unset: the SDK now uses the `lizard` CLI's sign-in (`~/.lizard/config.json`, or `$LIZARD_HOME/.lizard`), sent as `Authorization: Bearer` for a session and `X-API-Key` for a `liz_` key. A passed key or `LIZARD_API_KEY` still wins. JS and Python.
 - Docs: the trial also caps starts in all (50 Small, 100 Mini, 100 Nano; 403 `TRIAL_STARTS_USED`). No code change.
 - Docs: Nano counts toward Pro's 40 vCPU as 100 Nano (Pro 5x 500, Pro 20x 2,000), not as 1 vCPU each. No code change.
 - `idleTimeoutMs` / `idle_timeout_ms`: pause a sandbox automatically, files only like `pause()`, once it has been idle that long (60000 to 604800000 ms; off by default). Idle = almost no CPU, almost nothing sent and no API calls on the sandbox, the whole time; a resume starts the clock again. Accepted by `create()` and `Sandbox.restore()`; change it later with `setIdleTimeout(ms | null)` / `set_idle_timeout(ms | None)`; `SandboxInfo` has `idleTimeoutMs` / `idle_timeout_ms`. Firecracker sandboxes only (400 `IDLE_PAUSE_UNSUPPORTED`); not every account has it yet (403 `IDLE_PAUSE_UNAVAILABLE`). Without it nothing changes.
