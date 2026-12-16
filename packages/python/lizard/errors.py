@@ -115,7 +115,8 @@ class LimitExceededError(LizardError):
         self.unit = unit
         #: ``SANDBOX_LIMIT_REACHED`` in vCPU: the vCPU the refused sandbox needs.
         self.needed = needed
-        #: The account's limits tier (``"trial"``, ``"pro"``, ``"pro_99"``, ``"pro_499"``); None for scoped keys.
+        #: The account's limits tier (``"trial"``, ``"pro"``, ``"pro_99"``, ``"pro_199"``, ``"pro_499"``);
+        #: None for scoped keys.
         self.tier = tier
         self.retry_after_s = retry_after_s
         self.usage = usage

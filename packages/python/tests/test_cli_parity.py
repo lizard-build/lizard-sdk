@@ -288,16 +288,44 @@ def test_checkout_for_a_tier_and_change_tier(calls):
 
 
 def test_subscription_reads_the_tiers(calls):
-    seed(calls, {"plan": "pro", "status": "active", "tier": "pro_499", "pendingTier": "pro_99", "priceCents": 49900,
+    seed(calls, {"plan": "pro", "status": "active", "tier": "pro_499", "pendingTier": "pro_199", "priceCents": 49900,
                  "includedCents": 49900, "tiers": [
-                     {"tier": "pro", "priceCents": 1900, "includedCents": 1900, "sandboxVcpu": 40, "trial": True, "available": True},
-                     {"tier": "pro_99", "priceCents": 9900, "includedCents": 9900, "sandboxVcpu": 220, "trial": False, "available": True},
-                     {"tier": "pro_499", "priceCents": 49900, "includedCents": 49900, "sandboxVcpu": 1200, "trial": False, "available": True}],
-                 "limits": {"tier": "pro_499", "replicasPerApp": 5, "sandboxVcpu": 1200, "maxSandboxCpus": 8}})
+                     {"tier": "pro", "priceCents": 1900, "includedCents": 1900, "sandboxVcpu": 40, "trial": True,
+                      "available": True, "soldOut": False},
+                     {"tier": "pro_99", "priceCents": 9900, "includedCents": 9900, "sandboxVcpu": 220, "trial": False,
+                      "available": True, "soldOut": False},
+                     {"tier": "pro_199", "priceCents": 19900, "includedCents": 19900, "sandboxVcpu": 440, "trial": False,
+                      "available": True, "soldOut": False},
+                     {"tier": "pro_499", "priceCents": 49900, "includedCents": 49900, "sandboxVcpu": 1200, "trial": False,
+                      "available": True, "soldOut": True}],
+                 "limits": {"tier": "pro_499", "replicasPerApp": 5, "sandboxVcpu": 1200, "maxSandboxCpus": 16}})
     sub = lz.Lizard(**KW).billing.subscription()
-    assert (sub.tier, sub.pending_tier, sub.price_cents) == ("pro_499", "pro_99", 49900)
-    assert [(t.tier, t.sandbox_vcpu, t.trial) for t in sub.tiers] == [("pro", 40, True), ("pro_99", 220, False), ("pro_499", 1200, False)]
+    assert (sub.tier, sub.pending_tier, sub.price_cents) == ("pro_499", "pro_199", 49900)
+    assert [(t.tier, t.price_cents, t.sandbox_vcpu, t.trial) for t in sub.tiers] == [
+        ("pro", 1900, 40, True), ("pro_99", 9900, 220, False), ("pro_199", 19900, 440, False), ("pro_499", 49900, 1200, False)]
+    assert [t.sold_out for t in sub.tiers] == [False, False, False, True]
     assert sub.limits["sandboxVcpu"] == 1200
+
+
+def test_tiers_from_an_older_server_are_not_sold_out(calls):
+    seed(calls, {"plan": "pro", "status": "active", "tiers": [{"tier": "pro", "priceCents": 1900, "available": True}]})
+    assert lz.Lizard(**KW).billing.subscription().tiers[0].sold_out is False
+
+
+def test_pro_10x_and_pro_25x_ids_are_sent_as_they_are(calls):
+    seed(calls,
+         {"url": "https://checkout.test/cs_3", "sessionId": "cs_3", "trialDays": None, "trialCreditCents": None},
+         {"status": "upgraded", "tier": "pro_199", "pendingTier": None, "effectiveAt": 1791200000000, "invoiceUrl": None},
+         {"status": "upgraded", "tier": "pro_499", "pendingTier": None, "effectiveAt": 1791200000000, "invoiceUrl": None})
+    billing = lz.Lizard(**KW).billing
+    assert billing.start_checkout(tier="pro_199").session_id == "cs_3"
+    assert billing.change_tier("pro_199").tier == "pro_199"
+    assert billing.change_tier("pro_499").tier == "pro_499"
+    assert [(c["url"], c["body"]) for c in calls] == [
+        ("/api/billing/subscription/checkout", {"tier": "pro_199"}),
+        ("/api/billing/subscription/tier", {"tier": "pro_199"}),
+        ("/api/billing/subscription/tier", {"tier": "pro_499"}),
+    ]
 
 
 def test_promo_returns_the_trial(calls):

@@ -120,7 +120,16 @@ Billing belongs to the account, across all its workspaces. Scoped keys cannot ac
 
 ## Billing
 
-Pro costs $19/month, taxes included, with $19 of usage included each month for everything on the account. Usage above that is pay as you go, invoiced as it builds up. Pro 5x ($99/month, $99 included) and Pro 20x ($499/month, $499 included) work the same way and run more Sandboxes at once: 40 vCPU on Pro, 220 on Pro 5x, 1,200 on Pro 20x. The trial runs 1 Small, 2 Mini and 2 Nano sandboxes at a time, in US regions only, and deletes each sandbox 1 hour after it starts at the latest; Medium, Large, Big and longer lifetimes unlock after the first payment. Starts are limited only on the trial (6 a minute, 30 an hour, 100 a da, and 50 Small, 100 Mini and 100 Nano in all, forks counted and resumes not; past the total, 403 `TRIAL_STARTS_USED`); Pro, Pro 5x and Pro 20x have unlimited starts. A new account starts with a 7-day trial with $5 of usage; Checkout asks for a card and charges nothing until the trial ends. Only Pro has the trial: Pro 5x and Pro 20x charge their price from day one. Promo codes give a longer trial with more trial usage and work only before the first payment. Enterprise accounts pay as you go, invoiced monthly. Accounts on the old prepaid credits (`plan: "payg"`) keep `balance()` and `transactions()` until November 1, 2026. There are no top-ups and no crypto or x402 payments.
+Pro costs $19/month, taxes included, with $19 of usage included each month for everything on the account. Usage above that is pay as you go, invoiced as it builds up. Pro 5x, Pro 10x and Pro 25x work the same way at a higher price, run more Sandboxes at once and allow Persistent Volumes of up to 1 TB:
+
+| Tier | `tier` | Price a month, taxes included | Usage included | vCPU at once | Nano at once | Small / Medium / Large / Big at once | Trial |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pro | `pro` | $19 | $19 | 40 | 100 | 20 / 10 / 5 / 2 | 7 days, $5 of usage |
+| Pro 5x | `pro_99` | $99 | $99 | 220 | 500 | 110 / 55 / 27 / 13 | none |
+| Pro 10x | `pro_199` | $199 | $199 | 440 | 1,000 | 220 / 110 / 55 / 27 | none |
+| Pro 25x | `pro_499` | $499 | $499 | 1,200 | 2,500 | 600 / 300 / 150 / 75 | none |
+
+Pro 10x started on December 16, 2026. Pro 25x was called Pro 20x until then and ran 2,000 Nano; its id is still `pro_499`, so code that sends it keeps working. The trial runs 1 Small, 2 Mini and 2 Nano sandboxes at a time, in US regions only, and deletes each sandbox 1 hour after it starts at the latest; Medium, Large, Big and longer lifetimes unlock after the first payment. Starts are limited only on the trial (6 a minute, 30 an hour, 100 a day, and 50 Small, 100 Mini and 100 Nano in all, forks counted and resumes not; past the total, 403 `TRIAL_STARTS_USED`); Pro, Pro 5x, Pro 10x and Pro 25x have unlimited starts. A new account starts with a 7-day trial with $5 of usage; Checkout asks for a card and charges nothing until the trial ends. Only Pro has the trial: Pro 5x, Pro 10x and Pro 25x charge their price from day one. Promo codes give a longer trial with more trial usage and work only before the first payment. Enterprise accounts pay as you go, invoiced monthly. Accounts on the old prepaid credits (`plan: "payg"`) keep `balance()` and `transactions()` until November 1, 2026. There are no top-ups and no crypto or x402 payments.
 
 ```ts
 const sub = await lizard.billing.subscription()
@@ -143,9 +152,9 @@ elif sub.period:
 
 | TypeScript | Python | What it does |
 | --- | --- | --- |
-| `subscription({ workspaceId? })` | `subscription(workspace_id=None)` | Plan and tier (`tier`, `pendingTier`, `tiers`), trial days and usage left, this month's included usage and overage, next charge, cancel date, unpaid invoice |
-| `startCheckout({ returnUrl?, tier? })` | `start_checkout(return_url=None, tier=None)` | Stripe Checkout URL for the trial, or for Pro at once when the trial was used. `tier: 'pro_99'` (Pro 5x) or `'pro_499'` (Pro 20x) charges that price today |
-| `changeTier(tier)` | `change_tier(tier)` | Move a paid subscription to `pro`, `pro_99` or `pro_499`. Up: charged now, prorated, and the new limits apply at once (`upgraded`). Down: starts with the next period (`scheduled`, `pendingTier`). The current tier cancels a pending move down |
+| `subscription({ workspaceId? })` | `subscription(workspace_id=None)` | Plan and tier (`tier`, `pendingTier`, `tiers` with `available` and `soldOut`), trial days and usage left, this month's included usage and overage, next charge, cancel date, unpaid invoice |
+| `startCheckout({ returnUrl?, tier? })` | `start_checkout(return_url=None, tier=None)` | Stripe Checkout URL for the trial, or for Pro at once when the trial was used. `tier: 'pro_99'` (Pro 5x), `'pro_199'` (Pro 10x) or `'pro_499'` (Pro 25x) charges that price today |
+| `changeTier(tier)` | `change_tier(tier)` | Move a paid subscription to `pro`, `pro_99`, `pro_199` or `pro_499`. Up: charged now, prorated, and the new limits apply at once (`upgraded`). Down: starts with the next period (`scheduled`, `pendingTier`). The current tier cancels a pending move down |
 | `startProNow()` | `start_pro_now()` | End the trial: charge $19 now and start the first paid month. `requires_action` returns an invoice page to open |
 | `cancel()` | `cancel()` | Cancel at the end of the month or trial; returns when it ends |
 | `resume()` | `resume()` | Undo a cancel |

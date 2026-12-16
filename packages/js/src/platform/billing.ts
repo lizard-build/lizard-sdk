@@ -49,8 +49,11 @@ export interface ListTransactionsOpts {
  */
 export type Plan = 'none' | 'pro' | 'payg' | 'enterprise'
 
-/** Pro's tiers: `pro` (Pro, $19/month), `pro_99` (Pro 5x, $99) and `pro_499` (Pro 20x, $499). */
-export type ProTier = 'pro' | 'pro_99' | 'pro_499'
+/**
+ * Pro's tiers: `pro` (Pro, $19/month), `pro_99` (Pro 5x, $99), `pro_199` (Pro 10x, $199) and
+ * `pro_499` (Pro 25x, $499; named Pro 20x until 2026-12-16, same id).
+ */
+export type ProTier = 'pro' | 'pro_99' | 'pro_199' | 'pro_499'
 
 /** One of Pro's tiers, as {@link Subscription.tiers} lists it. */
 export interface ProTierOption {
@@ -65,6 +68,8 @@ export interface ProTierOption {
   trial: boolean
   /** The account may buy it or move to it now. */
   available: boolean
+  /** Sold out: no one can buy it or move up to it. Accounts on it keep it. */
+  soldOut?: boolean
 }
 
 /** Pro subscription status; `none` when there is no subscription. */
@@ -79,13 +84,13 @@ export interface Subscription {
   tier: ProTier | (string & {}) | null
   /** A move to a lower tier that starts with the next period, or null. */
   pendingTier: ProTier | (string & {}) | null
-  /** Of the current tier: 1900 for Pro ($19/month), 9900 for Pro 5x, 49900 for Pro 20x. */
+  /** Of the current tier: 1900 for Pro ($19/month), 9900 for Pro 5x, 19900 for Pro 10x, 49900 for Pro 25x. */
   priceCents: number
   /** The price includes taxes. */
   taxIncluded: boolean
   /** Usage included each paid month, in cents, of the current tier. */
   includedCents: number
-  /** Pro's three tiers, in order, and whether this account may have each. */
+  /** Every Pro tier, cheapest first, and whether this account may have each. */
   tiers: ProTierOption[]
   trial: {
     /** The account can start a trial now. */
@@ -139,7 +144,7 @@ export interface Subscription {
 export interface StartCheckoutOpts {
   /** Dashboard path to come back to after Checkout, e.g. `/projects/abc`. */
   returnUrl?: string
-  /** Default `pro`. `pro_99` and `pro_499` have no trial and charge their price today. */
+  /** Default `pro`. `pro_99`, `pro_199` and `pro_499` have no trial and charge their price today. */
   tier?: ProTier
 }
 
@@ -229,7 +234,7 @@ export class BillingAPI {
 
   /**
    * Opens Stripe Checkout for Pro: the trial when the account can have one, otherwise
-   * Pro at once ($19 today). With `tier`, Pro 5x or Pro 20x, charged today. Returns the page for the user to finish; a second call
+   * Pro at once ($19 today). With `tier`, Pro 5x, Pro 10x or Pro 25x, charged today. Returns the page for the user to finish; a second call
    * while it is open returns the same session.
    */
   startCheckout(opts: StartCheckoutOpts = {}): Promise<CheckoutSession> {

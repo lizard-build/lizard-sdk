@@ -116,7 +116,7 @@ export class LimitExceededError extends LizardError {
   unit?: 'vcpu' | 'sandboxes'
   /** `SANDBOX_LIMIT_REACHED` in vCPU: the vCPU the refused sandbox needs. */
   needed?: number
-  /** `SANDBOX_LIMIT_REACHED` / `SANDBOX_RATE_LIMITED`: the account's limits tier (`trial`, `pro`, `pro_99`, `pro_499`). Missing for scoped keys. */
+  /** `SANDBOX_LIMIT_REACHED` / `SANDBOX_RATE_LIMITED`: the account's limits tier (`trial`, `pro`, `pro_99`, `pro_199`, `pro_499`). Missing for scoped keys. */
   tier?: string
   /** Seconds until a rate limit lets the next start through. */
   retryAfterS?: number
