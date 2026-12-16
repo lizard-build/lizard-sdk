@@ -6,6 +6,7 @@ From 1.0.0 the SDK follows [semantic versioning](https://semver.org): a change t
 
 ## Unreleased
 
+- Pro has four tiers: Pro ($19/month), Pro 5x ($99), the new Pro 10x ($199) and Pro 25x ($499). Pro 10x has the id `pro_199`, runs 440 vCPU or 1,000 Nano at once, has no trial and no start limits. Pro 25x is the tier called Pro 20x until December 16, 2026: its id is still `pro_499`, so code that sends it keeps working, and it now runs 2,500 Nano at once instead of 2,000 (still 1,200 vCPU). TypeScript's `ProTier` adds `'pro_199'`, for `billing.startCheckout({ tier })` and `billing.changeTier(tier)`; Python takes `"pro_199"` in `start_checkout(tier=...)` and `change_tier(...)`. `billing.subscription().tiers` lists all four, and each entry now has `soldOut` (Python: `sold_out`, False when the server leaves it out): no one can buy that tier or move up to it, and accounts on it keep it. `LimitExceededError.tier` can be `pro_199`.
 - No key passed and `LIZARD_API_KEY` unset: the SDK now uses the `lizard` CLI's sign-in (`~/.lizard/config.json`, or `$LIZARD_HOME/.lizard`), sent as `Authorization: Bearer` for a session and `X-API-Key` for a `liz_` key. A passed key or `LIZARD_API_KEY` still wins. JS and Python.
 - Docs: the trial also caps starts in all (50 Small, 100 Mini, 100 Nano; 403 `TRIAL_STARTS_USED`). No code change.
 - Docs: Nano counts toward Pro's 40 vCPU as 100 Nano (Pro 5x 500, Pro 20x 2,000), not as 1 vCPU each. No code change.

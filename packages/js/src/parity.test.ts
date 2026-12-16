@@ -206,6 +206,42 @@ describe('provisioning surfaces', () => {
     ])
   })
 
+  it('reads all four Pro tiers, cheapest first', async () => {
+    stubFetch([{ body: {
+      plan: 'pro', status: 'active', tier: 'pro_499', pendingTier: 'pro_199', priceCents: 49900, includedCents: 49900, tiers: [
+        { tier: 'pro', priceCents: 1900, includedCents: 1900, sandboxVcpu: 40, trial: true, available: true, soldOut: false },
+        { tier: 'pro_99', priceCents: 9900, includedCents: 9900, sandboxVcpu: 220, trial: false, available: true, soldOut: false },
+        { tier: 'pro_199', priceCents: 19900, includedCents: 19900, sandboxVcpu: 440, trial: false, available: true, soldOut: false },
+        { tier: 'pro_499', priceCents: 49900, includedCents: 49900, sandboxVcpu: 1200, trial: false, available: true, soldOut: true },
+      ],
+    } }])
+    const sub = await new Lizard(opts).billing.subscription()
+    expect([sub.tier, sub.pendingTier, sub.priceCents]).toEqual(['pro_499', 'pro_199', 49900])
+    expect(sub.tiers.map((t) => [t.tier, t.priceCents, t.sandboxVcpu, t.trial, t.soldOut])).toEqual([
+      ['pro', 1900, 40, true, false],
+      ['pro_99', 9900, 220, false, false],
+      ['pro_199', 19900, 440, false, false],
+      ['pro_499', 49900, 1200, false, true],
+    ])
+  })
+
+  it('sends the Pro 10x and Pro 25x ids as they are', async () => {
+    const calls = stubFetch([
+      { body: { url: 'https://checkout.test/cs_3', sessionId: 'cs_3', trialDays: null, trialCreditCents: null } },
+      { body: { status: 'upgraded', tier: 'pro_199', pendingTier: null, effectiveAt: 1791200000000, invoiceUrl: null } },
+      { body: { status: 'upgraded', tier: 'pro_499', pendingTier: null, effectiveAt: 1791200000000, invoiceUrl: null } },
+    ])
+    const billing = new Lizard(opts).billing
+    expect((await billing.startCheckout({ tier: 'pro_199' })).sessionId).toBe('cs_3')
+    expect((await billing.changeTier('pro_199')).tier).toBe('pro_199')
+    expect((await billing.changeTier('pro_499')).tier).toBe('pro_499')
+    expect(calls.map((c) => [c.url.slice(API.length), c.body])).toEqual([
+      ['/api/billing/subscription/checkout', { tier: 'pro_199' }],
+      ['/api/billing/subscription/tier', { tier: 'pro_199' }],
+      ['/api/billing/subscription/tier', { tier: 'pro_499' }],
+    ])
+  })
+
   it('returns the trial a promo code gives', async () => {
     stubFetch([{ body: { status: 'applied', code: 'ROST', creditCents: 10000, expiresAt: 1, balanceCents: 0, trialDays: 31, trialCreditCents: 10000, appliesTo: 'current_trial' } }])
     const out = await new Lizard(opts).billing.redeemPromo('ROST')

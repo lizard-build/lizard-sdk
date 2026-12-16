@@ -131,7 +131,8 @@ class BillingPeriod:
 class ProTierOption:
     """One of Pro's tiers, as :attr:`Subscription.tiers` lists it.
 
-    ``tier``: ``"pro"`` (Pro, $19/month), ``"pro_99"`` (Pro 5x, $99) or ``"pro_499"`` (Pro 20x, $499).
+    ``tier``: ``"pro"`` (Pro, $19/month), ``"pro_99"`` (Pro 5x, $99), ``"pro_199"`` (Pro 10x, $199)
+    or ``"pro_499"`` (Pro 25x, $499; named Pro 20x until 2026-12-16, same id).
     """
 
     tier: str
@@ -145,12 +146,15 @@ class ProTierOption:
     trial: bool = False
     #: The account may buy it or move to it now.
     available: bool = False
+    #: Sold out: no one can buy it or move up to it. Accounts on it keep it.
+    sold_out: bool = False
 
     @classmethod
     def _from_dict(cls, d: dict) -> "ProTierOption":
         return cls(tier=d.get("tier", ""), price_cents=int(d.get("priceCents") or 0),
                    included_cents=int(d.get("includedCents") or 0), sandbox_vcpu=int(d.get("sandboxVcpu") or 0),
-                   trial=bool(d.get("trial")), available=bool(d.get("available")))
+                   trial=bool(d.get("trial")), available=bool(d.get("available")),
+                   sold_out=bool(d.get("soldOut")))
 
 
 @dataclass
@@ -168,16 +172,17 @@ class Subscription:
     status: str
     #: False when read for a workspace the caller does not own; card and invoice fields are then None.
     is_owner: bool = True
-    #: The Pro tier (``"pro"``, ``"pro_99"``, ``"pro_499"``); None without a live subscription.
+    #: The Pro tier (``"pro"``, ``"pro_99"``, ``"pro_199"``, ``"pro_499"``); None without a live subscription.
     tier: str | None = None
     #: A move to a lower tier that starts with the next period, or None.
     pending_tier: str | None = None
-    #: Of the current tier, taxes included: 1900 for Pro ($19/month), 9900 for Pro 5x, 49900 for Pro 20x.
+    #: Of the current tier, taxes included: 1900 for Pro ($19/month), 9900 for Pro 5x, 19900 for Pro 10x,
+    #: 49900 for Pro 25x.
     price_cents: int = 1900
     tax_included: bool = True
     #: Usage included each paid month, in cents, of the current tier.
     included_cents: int = 1900
-    #: Pro's three tiers, in order, and whether this account may have each.
+    #: Every Pro tier, cheapest first, and whether this account may have each.
     tiers: list[ProTierOption] = field(default_factory=list)
     trial: TrialInfo = field(default_factory=TrialInfo)
     #: The current Pro period; None when there is none.
@@ -346,15 +351,16 @@ class BillingAPI:
         otherwise Pro at once ($19 today). Returns the page for the user to finish;
         a second call while it is open returns the same session.
 
-        ``tier``: ``"pro"`` (default), ``"pro_99"`` (Pro 5x) or ``"pro_499"`` (Pro 20x). Pro 5x
-        and Pro 20x have no trial and charge their price today."""
+        ``tier``: ``"pro"`` (default), ``"pro_99"`` (Pro 5x), ``"pro_199"`` (Pro 10x) or ``"pro_499"``
+        (Pro 25x). Pro 5x, Pro 10x and Pro 25x have no trial and charge their price today."""
         body: dict = {"returnUrl": return_url} if return_url is not None else {}
         if tier is not None:
             body["tier"] = tier
         return CheckoutSession._from_dict(self._client.post("/api/billing/subscription/checkout", body))
 
     def change_tier(self, tier: str) -> TierChange:
-        """Move a paid Pro subscription to another tier: ``"pro"``, ``"pro_99"`` (Pro 5x) or ``"pro_499"`` (Pro 20x).
+        """Move a paid Pro subscription to another tier: ``"pro"``, ``"pro_99"`` (Pro 5x), ``"pro_199"`` (Pro 10x)
+        or ``"pro_499"`` (Pro 25x).
 
         Up: Stripe charges the prorated difference now, this month's included usage rises by
         that charge, and the new limits apply at once. Down: nothing is charged; the move
