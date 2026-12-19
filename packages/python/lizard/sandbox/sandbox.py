@@ -311,15 +311,17 @@ class Sandbox:
             ``lizard sandbox environments``) instead of its default ones. The
             environment's name. ``envs`` given here still win over it; an unknown
             name is refused.
-        :param lizard_token: A ``liz_`` API key to write into the sandbox so the
-            ``lizard`` CLI works inside it. The CLI is preinstalled in every
-            template; this is what authenticates it. The key must belong to the
-            caller — the server verifies that and skips the injection otherwise.
+        :param lizard_token: Any non-empty value asks the server to give the
+            sandbox a key of its own, so the ``lizard`` CLI works inside it. The
+            CLI is preinstalled in every template. The value itself is not
+            checked or used, and it is never written into the sandbox: the
+            request's own authentication proves you asked. The sandbox gets a
+            fresh key, scoped to its project (to its workspace when it has no
+            project), that is deleted with the sandbox.
 
-            **Security:** anything running in the sandbox can read this key, and
-            sandboxes run untrusted code. Pass a **workspace-scoped** key rather
-            than a full-access one. Scopes are enforced end to end, so a scoped
-            key that escapes is bounded to that one workspace.
+            **Security:** anything running in the sandbox can read that key, and
+            sandboxes run untrusted code. It reaches only the sandbox's project,
+            and only while the sandbox exists.
         :param internet_access: ``False``: no internet for the sandbox's whole
             life, its resumes and forks included (no outbound TCP, UDP, DNS or
             ping) and no public ports (``expose_port`` is refused); commands
