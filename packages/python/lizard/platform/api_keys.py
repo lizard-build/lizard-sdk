@@ -69,7 +69,7 @@ class ApiKeysAPI:
         sandbox = Sandbox.create(
             "codex",
             project_id=prj.id,
-            lizard_token=key.key,  # scoped -- safe to expose to code in the sandbox
+            lizard_token="yes",  # any value: the sandbox gets its own key, scoped to prj
         )
         sandbox.process.exec_("lizard volume list")
     """

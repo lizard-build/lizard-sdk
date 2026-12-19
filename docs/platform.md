@@ -72,7 +72,7 @@ key = lizard.api_keys.create(name="example-user", workspaces=[workspace.id])
 
 A key with no scopes has access to all resources the creating account can reach. Pass `workspaces` or `projects` to limit that access. Scoped keys cannot create broader keys. Creating a workspace needs a key with no scopes; a scoped key gets HTTP 403 with `code: 'ACCOUNT_SCOPE_REQUIRED'`. A scoped key can create projects only in a workspace it covers; anywhere else it gets HTTP 403 with `code: 'PROJECT_OUT_OF_SCOPE'`.
 
-If tools inside a sandbox need Lizard access, pass a scoped key through `lizardToken` / `lizard_token`. Any code in that sandbox can read the key and use its permissions. Choose a template with the CLI installed when running CLI commands.
+If tools inside a sandbox need Lizard access, set `lizardToken` / `lizard_token` to any value. The sandbox gets a key of its own, scoped to its project and deleted with the sandbox; the value you pass is not used. Any code in that sandbox can read that key and use it. Choose a template with the CLI installed when running CLI commands.
 
 ### Account and billing access
 
