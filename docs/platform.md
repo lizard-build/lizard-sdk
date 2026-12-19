@@ -124,10 +124,10 @@ Pro costs $19/month, taxes included, with $19 of usage included each month for e
 
 | Tier | `tier` | Price a month, taxes included | Usage included | vCPU at once | Nano at once | Small / Medium / Large / Big at once | Trial |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pro | `pro` | $19 | $19 | 40 | 100 | 20 / 10 / 5 / 2 | 7 days, $5 of usage |
-| Pro 5x | `pro_99` | $99 | $99 | 220 | 500 | 110 / 55 / 27 / 13 | none |
-| Pro 10x | `pro_199` | $199 | $199 | 440 | 1,000 | 220 / 110 / 55 / 27 | none |
-| Pro 25x | `pro_499` | $499 | $499 | 1,200 | 2,500 | 600 / 300 / 150 / 75 | none |
+| Pro | `pro` | $19 | $19 | 60 | 100 | 30 / 15 / 7 / 3 | 7 days, $5 of usage |
+| Pro 5x | `pro_99` | $99 | $99 | 330 | 500 | 165 / 82 / 41 / 20 | none |
+| Pro 10x | `pro_199` | $199 | $199 | 660 | 1,000 | 330 / 165 / 82 / 41 | none |
+| Pro 25x | `pro_499` | $499 | $499 | 1,800 | 2,500 | 900 / 450 / 225 / 112 | none |
 
 Pro 10x started on December 16, 2026. Pro 25x was called Pro 20x until then and ran 2,000 Nano; its id is still `pro_499`, so code that sends it keeps working. The trial runs 1 Small, 2 Mini and 2 Nano sandboxes at a time, in US regions only, and deletes each sandbox 1 hour after it starts at the latest; Medium, Large, Big and longer lifetimes unlock after the first payment. Starts are limited only on the trial (6 a minute, 30 an hour, 100 a day, and 50 Small, 100 Mini and 100 Nano in all, forks counted and resumes not; past the total, 403 `TRIAL_STARTS_USED`); Pro, Pro 5x, Pro 10x and Pro 25x have unlimited starts. A new account starts with a 7-day trial with $5 of usage; Checkout asks for a card and charges nothing until the trial ends. Only Pro has the trial: Pro 5x, Pro 10x and Pro 25x charge their price from day one. Promo codes give a longer trial with more trial usage and work only before the first payment. Enterprise accounts pay as you go, invoiced monthly. Accounts on the old prepaid credits (`plan: "payg"`) keep `balance()` and `transactions()` until November 1, 2026. There are no top-ups and no crypto or x402 payments.
 

@@ -209,19 +209,19 @@ describe('provisioning surfaces', () => {
   it('reads all four Pro tiers, cheapest first', async () => {
     stubFetch([{ body: {
       plan: 'pro', status: 'active', tier: 'pro_499', pendingTier: 'pro_199', priceCents: 49900, includedCents: 49900, tiers: [
-        { tier: 'pro', priceCents: 1900, includedCents: 1900, sandboxVcpu: 40, trial: true, available: true, soldOut: false },
-        { tier: 'pro_99', priceCents: 9900, includedCents: 9900, sandboxVcpu: 220, trial: false, available: true, soldOut: false },
-        { tier: 'pro_199', priceCents: 19900, includedCents: 19900, sandboxVcpu: 440, trial: false, available: true, soldOut: false },
-        { tier: 'pro_499', priceCents: 49900, includedCents: 49900, sandboxVcpu: 1200, trial: false, available: true, soldOut: true },
+        { tier: 'pro', priceCents: 1900, includedCents: 1900, sandboxVcpu: 60, trial: true, available: true, soldOut: false },
+        { tier: 'pro_99', priceCents: 9900, includedCents: 9900, sandboxVcpu: 330, trial: false, available: true, soldOut: false },
+        { tier: 'pro_199', priceCents: 19900, includedCents: 19900, sandboxVcpu: 660, trial: false, available: true, soldOut: false },
+        { tier: 'pro_499', priceCents: 49900, includedCents: 49900, sandboxVcpu: 1800, trial: false, available: true, soldOut: true },
       ],
     } }])
     const sub = await new Lizard(opts).billing.subscription()
     expect([sub.tier, sub.pendingTier, sub.priceCents]).toEqual(['pro_499', 'pro_199', 49900])
     expect(sub.tiers.map((t) => [t.tier, t.priceCents, t.sandboxVcpu, t.trial, t.soldOut])).toEqual([
-      ['pro', 1900, 40, true, false],
-      ['pro_99', 9900, 220, false, false],
-      ['pro_199', 19900, 440, false, false],
-      ['pro_499', 49900, 1200, false, true],
+      ['pro', 1900, 60, true, false],
+      ['pro_99', 9900, 330, false, false],
+      ['pro_199', 19900, 660, false, false],
+      ['pro_499', 49900, 1800, false, true],
     ])
   })
 
@@ -362,10 +362,10 @@ describe('payment required (HTTP 402)', () => {
     stubFetch([{ status: 429, body: { error: 'This workspace can run 2 sandboxes at once.', code: 'WORKSPACE_SANDBOX_LIMIT', limit: 2, running: 2 } }])
     const err2 = await new Lizard(opts).projects.create({ workspaceId: 'w1', name: 'x' }).catch((e) => e)
     expect([err2.code, err2.limit, err2.running]).toEqual(['WORKSPACE_SANDBOX_LIMIT', 2, 2])
-    stubFetch([{ status: 429, body: { error: 'Your plan runs up to 40 vCPU of Sandboxes at once. 38 are in use and this sandbox needs 4.', code: 'SANDBOX_LIMIT_REACHED', tier: 'pro', unit: 'vcpu', limit: 40, running: 38, needed: 4 } }])
+    stubFetch([{ status: 429, body: { error: 'Your plan runs up to 60 vCPU of Sandboxes at once. 58 are in use and this sandbox needs 4.', code: 'SANDBOX_LIMIT_REACHED', tier: 'pro', unit: 'vcpu', limit: 60, running: 58, needed: 4 } }])
     const err3 = await new Lizard(opts).projects.create({ workspaceId: 'w1', name: 'x' }).catch((e) => e)
-    expect([err3.code, err3.unit, err3.limit, err3.running, err3.needed, err3.tier]).toEqual(['SANDBOX_LIMIT_REACHED', 'vcpu', 40, 38, 4, 'pro'])
-    expect(err3.message).toContain('40 vCPU')
+    expect([err3.code, err3.unit, err3.limit, err3.running, err3.needed, err3.tier]).toEqual(['SANDBOX_LIMIT_REACHED', 'vcpu', 60, 58, 4, 'pro'])
+    expect(err3.message).toContain('60 vCPU')
   })
 
   it('raises PaymentRequiredError with the sentence, the code and the links', async () => {

@@ -290,21 +290,21 @@ def test_checkout_for_a_tier_and_change_tier(calls):
 def test_subscription_reads_the_tiers(calls):
     seed(calls, {"plan": "pro", "status": "active", "tier": "pro_499", "pendingTier": "pro_199", "priceCents": 49900,
                  "includedCents": 49900, "tiers": [
-                     {"tier": "pro", "priceCents": 1900, "includedCents": 1900, "sandboxVcpu": 40, "trial": True,
+                     {"tier": "pro", "priceCents": 1900, "includedCents": 1900, "sandboxVcpu": 60, "trial": True,
                       "available": True, "soldOut": False},
-                     {"tier": "pro_99", "priceCents": 9900, "includedCents": 9900, "sandboxVcpu": 220, "trial": False,
+                     {"tier": "pro_99", "priceCents": 9900, "includedCents": 9900, "sandboxVcpu": 330, "trial": False,
                       "available": True, "soldOut": False},
-                     {"tier": "pro_199", "priceCents": 19900, "includedCents": 19900, "sandboxVcpu": 440, "trial": False,
+                     {"tier": "pro_199", "priceCents": 19900, "includedCents": 19900, "sandboxVcpu": 660, "trial": False,
                       "available": True, "soldOut": False},
-                     {"tier": "pro_499", "priceCents": 49900, "includedCents": 49900, "sandboxVcpu": 1200, "trial": False,
+                     {"tier": "pro_499", "priceCents": 49900, "includedCents": 49900, "sandboxVcpu": 1800, "trial": False,
                       "available": True, "soldOut": True}],
-                 "limits": {"tier": "pro_499", "replicasPerApp": 5, "sandboxVcpu": 1200, "maxSandboxCpus": 16}})
+                 "limits": {"tier": "pro_499", "replicasPerApp": 5, "sandboxVcpu": 1800, "maxSandboxCpus": 16}})
     sub = lz.Lizard(**KW).billing.subscription()
     assert (sub.tier, sub.pending_tier, sub.price_cents) == ("pro_499", "pro_199", 49900)
     assert [(t.tier, t.price_cents, t.sandbox_vcpu, t.trial) for t in sub.tiers] == [
-        ("pro", 1900, 40, True), ("pro_99", 9900, 220, False), ("pro_199", 19900, 440, False), ("pro_499", 49900, 1200, False)]
+        ("pro", 1900, 60, True), ("pro_99", 9900, 330, False), ("pro_199", 19900, 660, False), ("pro_499", 49900, 1800, False)]
     assert [t.sold_out for t in sub.tiers] == [False, False, False, True]
-    assert sub.limits["sandboxVcpu"] == 1200
+    assert sub.limits["sandboxVcpu"] == 1800
 
 
 def test_tiers_from_an_older_server_are_not_sold_out(calls):
@@ -443,12 +443,12 @@ def test_429_is_limit_exceeded_with_the_usage(calls):
     with pytest.raises(lz.LimitExceededError) as ei:
         lz.Lizard(**KW).regions.list()
     assert (ei.value.code, ei.value.retry_after_s) == ("SANDBOX_RATE_LIMITED", 40)
-    seed(calls, ({"error": "Your plan runs up to 40 vCPU of Sandboxes at once. 38 are in use and this sandbox needs 4.",
-                  "code": "SANDBOX_LIMIT_REACHED", "tier": "pro", "unit": "vcpu", "limit": 40, "running": 38, "needed": 4}, 429))
+    seed(calls, ({"error": "Your plan runs up to 60 vCPU of Sandboxes at once. 58 are in use and this sandbox needs 4.",
+                  "code": "SANDBOX_LIMIT_REACHED", "tier": "pro", "unit": "vcpu", "limit": 60, "running": 58, "needed": 4}, 429))
     with pytest.raises(lz.LimitExceededError) as ei:
         lz.Lizard(**KW).regions.list()
     e = ei.value
-    assert (e.code, e.unit, e.limit, e.running, e.needed, e.tier) == ("SANDBOX_LIMIT_REACHED", "vcpu", 40, 38, 4, "pro")
+    assert (e.code, e.unit, e.limit, e.running, e.needed, e.tier) == ("SANDBOX_LIMIT_REACHED", "vcpu", 60, 58, 4, "pro")
 
 
 def test_402_is_payment_required_with_the_links(calls):
