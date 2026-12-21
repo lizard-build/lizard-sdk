@@ -21,16 +21,25 @@ export class PlatformClient {
     return (text ? JSON.parse(text) : undefined) as T
   }
   /** `timeoutMs` overrides the connection's requestTimeoutMs for a call known to be slow, never shortening it. */
-  request<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
+  request<T>(method: string, path: string, body?: unknown, timeoutMs?: number, headers?: Record<string, string>): Promise<T> {
     return fetch(`${this.config.apiUrl}${path}`, {
       redirect: 'error',
-      method, headers: this.config.headers,
+      method, headers: headers ? { ...this.config.headers, ...headers } : this.config.headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(Math.max(this.config.requestTimeoutMs, timeoutMs ?? 0)),
     }).then(res => this.json<T>(res))
   }
   get<T>(path: string): Promise<T> { return this.request('GET', path) }
-  post<T>(path: string, body?: unknown, timeoutMs?: number): Promise<T> { return this.request('POST', path, body, timeoutMs) }
+  post<T>(path: string, body?: unknown, timeoutMs?: number, headers?: Record<string, string>): Promise<T> { return this.request('POST', path, body, timeoutMs, headers) }
+  /** A GET whose answer is a file: its bytes as they are. */
+  async bytes(path: string): Promise<Uint8Array> {
+    const res = await fetch(`${this.config.apiUrl}${path}`, {
+      redirect: 'error', method: 'GET', headers: this.config.headers,
+      signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+    })
+    if (!res.ok) await handleApiError(res)
+    return new Uint8Array(await res.arrayBuffer())
+  }
   put<T>(path: string, body: unknown): Promise<T> { return this.request('PUT', path, body) }
   patch<T>(path: string, body: unknown): Promise<T> { return this.request('PATCH', path, body) }
   delete<T = void>(path: string, body?: unknown): Promise<T> { return this.request('DELETE', path, body) }

@@ -47,7 +47,7 @@ with lizard.browsers.create(country="us", profile="new") as browser, sync_playwr
 
 New browsers and profiles go to the client's `project` when one is set; pass `projectId` (Python: `project_id`) to choose another.
 
-`cdpUrl` and `liveUrl` (Python: `cdp_url`, `live_url`) carry access tokens: anyone with one can control or watch the browser. Do not log them or put them in error reports. `liveUrl` is a page that shows the browser live. The SDK leaves both out when a browser is printed (`console.log` in Node, `repr()` in Python).
+`cdpUrl`, `liveUrl` and `desktopUrl` (Python: `cdp_url`, `live_url`, `desktop_url`) carry access tokens: anyone with one can control or watch the browser. Do not log them or put them in error reports. `liveUrl` is a page that shows the browser live; `desktopUrl` is the whole desktop it runs on. The SDK leaves all three out when a browser is printed (`console.log` in Node, `repr()` in Python).
 
 ## Options
 
@@ -60,21 +60,104 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 | `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes. Default 60; `0` means no limit. |
 | `solveCaptchas` | `solve_captchas` | Solve CAPTCHAs automatically. Default on. |
 | `viewport` | `viewport` | `{ width, height }` in pixels. |
+| `metadata` | `metadata` | Labels to find the browser by later, such as `{ job: 'crawl-42' }`: up to 10 keys, each key up to 64 characters and each value up to 256. |
+| `idempotencyKey` | `idempotency_key` | Makes a launch safe to retry: a second request with the same key within 24 hours returns the browser the first one started instead of starting another. 1 to 128 characters, sent as the `Idempotency-Key` header. |
 | `projectId` | `project_id` | The project the browser belongs to. |
 
-Each browser reports `pricePerHour` (Python: `price_per_hour`). Residential proxy traffic is billed per GB on top of that: `countries()` returns the price as `proxyPricePerGb` (Python: `proxy_price_per_gb`) and says whether proxies are available right now (`proxiesAvailable` / `proxies_available`).
+Each browser reports `pricePerHour` (Python: `price_per_hour`), how long it has run in `durationSeconds` (`duration_seconds`), and what that has cost so far in `browserCost` (`browser_cost`, USD, proxy traffic not included). The `metadata` it was started with comes back too. Residential proxy traffic is billed per GB on top of that: `countries()` returns the price as `proxyPricePerGb` (Python: `proxy_price_per_gb`) and says whether proxies are available right now (`proxiesAvailable` / `proxies_available`).
 
 ## Manage browsers
 
 | TypeScript | Python |
 | --- | --- |
 | `lizard.browsers.create(opts)` | `lizard.browsers.create(**opts)` |
-| `lizard.browsers.list({ projectId })` | `lizard.browsers.list(project_id=...)` |
+| `lizard.browsers.list({ projectId, status, metadata, limit, cursor })` | `lizard.browsers.list(project_id=..., status=..., metadata=..., limit=..., cursor=...)` |
+| `lizard.browsers.listPage(opts)` | `lizard.browsers.list_page(...)` |
+| `lizard.browsers.iterate(opts)` | `lizard.browsers.iterate(...)` |
 | `lizard.browsers.get(id)` | `lizard.browsers.get(id)` |
 | `lizard.browsers.stop(id)` or `browser.stop()` | `lizard.browsers.stop(id)`, `browser.stop()` or `with ... as browser:` |
 | `lizard.browsers.countries()` | `lizard.browsers.countries()` |
+| `lizard.browsers.limits({ projectId })` | `lizard.browsers.limits(project_id=...)` |
 
-`list()` and `get()` return the same browser objects as `create()`, so `stop()` works on them too.
+`list()`, `iterate()` and `get()` return the same browser objects as `create()`, so `stop()` and the methods below work on them too.
+
+### Find browsers
+
+`list()` returns one page, running browsers first and then the newest. `status` is `'running'`, `'stopped'` or `'all'` (the default). `metadata` keeps the browsers whose labels match all of the filters: a value matches that value, and `true` (Python: `None` or `True`) matches any browser that has the key. `limit` sets the page size, from 1 to 100 (default 50).
+
+`listPage()` (Python: `list_page()`) also returns the cursor of the next page, or null on the last page. `iterate()` follows the cursors for you:
+
+```ts
+const page = await lizard.browsers.listPage({ status: 'running', metadata: { job: 'crawl-42' } })
+// page.browsers, page.nextCursor
+
+for await (const b of lizard.browsers.iterate({ metadata: { team: true } })) {
+  console.log(b.id, b.status, b.browserCost)
+}
+```
+
+```python
+browsers, next_cursor = lizard.browsers.list_page(status="running", metadata={"job": "crawl-42"})
+
+for b in lizard.browsers.iterate(metadata={"team": None}):
+    print(b.id, b.status, b.browser_cost)
+```
+
+### Limits
+
+Browsers are sandboxes, so they count toward the account's limit on running sandboxes. `limits()` returns `running` (the browsers running now) and the account limit: `runningLimit` (Python: `running_limit`) when the account is limited by the number of running sandboxes, or `vcpuLimit` (`vcpu_limit`) when it is limited by vCPU. `unit` says which: `'sandboxes'` or `'vcpu'`.
+
+## Change the proxy while it runs
+
+`getProxy()` (Python: `get_proxy()`) returns how a browser goes out: `mode` (`'lizard'` for a residential proxy, `'custom'` for your own, `'direct'`), `country`, `proxy` (without its password) and `exitIp` (`exit_ip`), the IP address websites see. The exit IP is checked from the browser's machine at the time of the call, so the call can take a few seconds. The exit IP is null when it could not be checked.
+
+`setProxy()` (Python: `set_proxy()`) changes the proxy of a running browser. Pass exactly one change:
+
+| TypeScript | Python | Change |
+| --- | --- | --- |
+| `setProxy({ rotate: true })` or `rotateProxy()` | `set_proxy(rotate=True)` or `rotate_proxy()` | A new residential IP in the same country. |
+| `setProxy({ country: 'de' })` | `set_proxy(country="de")` | A residential proxy in another country. |
+| `setProxy({ mode: 'direct' })` | `set_proxy(direct=True)` | No proxy. |
+| `setProxy({ proxy: 'http://user:pass@host:port' })` | `set_proxy(proxy="http://user:pass@host:port")` | Your own proxy. |
+
+Connections that are already open keep their route; new ones use the new proxy. On a `Browser` object the methods update the object. On `lizard.browsers` they take the browser id first and return the browser as it is after the change.
+
+```ts
+await browser.rotateProxy()
+console.log((await browser.getProxy()).exitIp)
+```
+
+```python
+browser.rotate_proxy()
+print(browser.get_proxy().exit_ip)
+```
+
+## Downloads and uploads
+
+Files the browser downloads are saved on its machine. `downloads()` lists the finished ones, newest first, with `name`, `size` (bytes) and `modifiedAt` (`modified_at`). `download(name)` returns a file's bytes, up to 15 MB.
+
+`upload(name, data)` puts a file of up to 25 MB into the browser's `~/Uploads` folder and returns its `path` there, for a file input. `data` is bytes, or text that is sent as UTF-8. The file name is made safe: letters, digits, `._-+()@` and spaces are kept, anything else becomes `_`. The answer's `name` is the name the file got.
+
+```ts
+import { readFile, writeFile } from 'node:fs/promises'
+
+const { path } = await browser.upload('invoice.pdf', await readFile('invoice.pdf'))
+await page.setInputFiles('input[type=file]', path)
+
+for (const f of await browser.downloads()) await writeFile(f.name, await browser.download(f.name))
+```
+
+```python
+from pathlib import Path
+
+upload = browser.upload("invoice.pdf", Path("invoice.pdf").read_bytes())
+page.set_input_files("input[type=file]", upload.path)
+
+for f in browser.downloads():
+    Path(f.name).write_bytes(browser.download(f.name))
+```
+
+On `lizard.browsers` the same methods take the browser id first: `downloads(id)`, `download(id, name)`, `upload(id, name, data)`. They work only while the browser runs.
 
 ## Profiles
 
@@ -85,7 +168,8 @@ TypeScript:
 ```ts
 const profile = await lizard.browsers.profiles.create({ name: 'linkedin' }) // no name: a random one
 const browser = await lizard.browsers.create({ profile: 'linkedin' })
-await lizard.browsers.profiles.list()
+await lizard.browsers.profiles.list({ query: 'linked' }) // names containing "linked"
+for await (const p of lizard.browsers.profiles.iterate()) console.log(p.name)
 await lizard.browsers.profiles.get('linkedin')          // by id or name
 await lizard.browsers.profiles.rename('linkedin', 'linkedin-work')
 await lizard.browsers.profiles.delete('linkedin-work')
@@ -96,13 +180,15 @@ Python:
 ```python
 profile = lizard.browsers.profiles.create(name="linkedin")  # no name: a random one
 browser = lizard.browsers.create(profile="linkedin")
-lizard.browsers.profiles.list()
+lizard.browsers.profiles.list(query="linked")              # names containing "linked"
+for p in lizard.browsers.profiles.iterate():
+    print(p.name)
 lizard.browsers.profiles.get("linkedin")                   # by id or name
 lizard.browsers.profiles.rename("linkedin", "linkedin-work")
 lizard.browsers.profiles.delete("linkedin-work")
 ```
 
-A profile reports `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null.
+A profile reports `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null. `profiles.list()` returns one page of profiles, newest first; it takes `query` (part of the name, any case), `limit` and `cursor`. `profiles.listPage()` (Python: `list_page()`) also returns the next cursor, and `profiles.iterate()` follows every page.
 
 ## Errors
 
@@ -115,5 +201,11 @@ Errors carry the server's `code` and message, and nothing else:
 | `PROFILE_NAME_TAKEN` | 409 | `ConflictError` | A profile with that name already exists. |
 | `BROWSER_START_FAILED` | 502 | `LizardError` | Chrome did not start. Try again. |
 | `PROXY_NOT_CONFIGURED` | 503 | `LizardError` | Residential proxies are not available right now. |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | `ConflictError` | The first launch with this `idempotencyKey` is still starting. Retry shortly. |
+| `INVALID_IDEMPOTENCY_KEY` | 400 | `LizardError` | The key is empty or longer than 128 characters. |
+| `BROWSER_NOT_RUNNING` | 409 | `ConflictError` | A proxy change, download or upload on a browser that is not running. |
+| `NO_LIZARD_PROXY` | 409 | `ConflictError` | `rotate` on a browser without a residential proxy country. Pass a country instead. |
+| `DOWNLOAD_NOT_FOUND` | 404 | `NotFoundError` | No downloaded file with that name. |
+| `FILE_TOO_LARGE` | 413 | `LizardError` | The upload is over 25 MB. The SDK refuses it before sending. |
 
 TypeScript has the HTTP status in `err.status`, Python in `err.status_code`.

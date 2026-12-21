@@ -97,3 +97,134 @@ describe('lizard.browsers', () => {
     expect(calls[1]).toMatchObject({ method: 'PATCH', url: 'https://test.invalid/api/browser-profiles/my%20profile', body: { name: 'linkedin' } })
   })
 })
+
+describe('lizard.browsers: labels, pages, proxy, files, limits', () => {
+  const DESK = 'https://browsers.test.invalid/vnc?token=desk-token-789'
+  const full = { ...browser, desktopUrl: DESK, metadata: { job: 'crawl-42' }, durationSeconds: 125, browserCost: 0.0017 }
+
+  /** Like stub(), also keeping headers; a response may be raw bytes. */
+  function stubFull(responses: Array<{ status?: number; body?: unknown; bytes?: Uint8Array }>) {
+    const calls: Array<{ url: string; method: string; body: any; headers: Headers }> = []
+    let i = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: any, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined, headers: new Headers(init?.headers) })
+      const r = responses[Math.min(i++, responses.length - 1)]
+      if (r.bytes) return new Response(new Blob([new Uint8Array(r.bytes)]), { status: r.status ?? 200, headers: { 'Content-Type': 'application/octet-stream' } })
+      return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+    return calls
+  }
+
+  it('sends metadata and the Idempotency-Key header; reads the new fields', async () => {
+    const calls = stubFull([{ body: full }])
+    const b = await new Lizard(opts).browsers.create({ metadata: { job: 'crawl-42' }, idempotencyKey: 'crawl-42' })
+    expect(calls[0].body).toEqual({ metadata: { job: 'crawl-42' } })
+    expect(calls[0].headers.get('Idempotency-Key')).toBe('crawl-42')
+    expect(b).toMatchObject({ desktopUrl: DESK, metadata: { job: 'crawl-42' }, durationSeconds: 125, browserCost: 0.0017 })
+  })
+
+  it('sends no Idempotency-Key unless asked; old servers without the new fields still work', async () => {
+    const calls = stubFull([{ body: browser }])
+    const b = await new Lizard(opts).browsers.create()
+    expect(calls[0].headers.has('Idempotency-Key')).toBe(false)
+    expect(b.metadata).toEqual({})
+    expect(b.desktopUrl).toBeNull()
+  })
+
+  it('redacts desktopUrl when printed', async () => {
+    stubFull([{ body: full }])
+    const b = await new Lizard(opts).browsers.get('brw_1')
+    expect(inspect(b)).not.toContain('desk-token-789')
+  })
+
+  it('list: status, repeated metadata, limit, cursor; listPage gives nextCursor', async () => {
+    const calls = stubFull([{ body: { browsers: [full], nextCursor: 'C1' } }])
+    const p = await new Lizard(opts).browsers.listPage({ status: 'running', metadata: { job: true, team: 'growth' }, limit: 5, cursor: 'C0' })
+    const u = new URL(calls[0].url)
+    expect(u.pathname).toBe('/api/browsers')
+    expect(u.searchParams.get('status')).toBe('running')
+    expect(u.searchParams.getAll('metadata')).toEqual(['job', 'team=growth'])
+    expect(u.searchParams.get('limit')).toBe('5')
+    expect(u.searchParams.get('cursor')).toBe('C0')
+    expect(p.nextCursor).toBe('C1')
+    expect(p.browsers[0]).toBeInstanceOf(Browser)
+  })
+
+  it('list reads an older plain array too', async () => {
+    stubFull([{ body: [browser] }])
+    expect((await new Lizard(opts).browsers.list()).map(b => b.id)).toEqual(['brw_1'])
+  })
+
+  it('iterate follows cursors to the end', async () => {
+    const calls = stubFull([
+      { body: { browsers: [browser], nextCursor: 'C1' } },
+      { body: { browsers: [{ ...browser, id: 'brw_2' }], nextCursor: null } },
+    ])
+    const ids: string[] = []
+    for await (const b of new Lizard(opts).browsers.iterate({ metadata: ['job=1'] })) ids.push(b.id)
+    expect(ids).toEqual(['brw_1', 'brw_2'])
+    expect(new URL(calls[1].url).searchParams.get('cursor')).toBe('C1')
+    expect(new URL(calls[1].url).searchParams.getAll('metadata')).toEqual(['job=1'])
+  })
+
+  it('proxy: get, set (one change only), rotate updates the object', async () => {
+    const info = { mode: 'lizard', country: 'us', proxy: 'lizard:us:x', exitIp: '203.0.113.7' }
+    const calls = stubFull([{ body: full }, { body: info }, { body: { ...full, country: 'de', proxy: 'lizard:de:y' } }, { body: full }])
+    const lizard = new Lizard(opts)
+    const b = await lizard.browsers.get('brw_1')
+    expect(await b.getProxy()).toEqual(info)
+    await b.setProxy({ country: 'de' })
+    expect(b.country).toBe('de')
+    expect(calls[2]).toMatchObject({ method: 'PATCH', url: 'https://test.invalid/api/browsers/brw_1/proxy', body: { country: 'de' } })
+    await b.rotateProxy()
+    expect(calls[3].body).toEqual({ rotate: true })
+    await expect(lizard.browsers.setProxy('brw_1', { rotate: true, country: 'de' } as any)).rejects.toThrow(/exactly one/)
+    expect(calls).toHaveLength(4)
+  })
+
+  it('downloads, download (bytes) and upload (base64)', async () => {
+    const files = [{ name: 'a b.pdf', size: 3, modifiedAt: '2026-12-21T00:00:00Z' }]
+    const calls = stubFull([
+      { body: { files } },
+      { bytes: new Uint8Array([0, 255, 7]) },
+      { status: 201, body: { path: '/root/Uploads/x.txt', name: 'x.txt', size: 5 } },
+    ])
+    const api = new Lizard(opts).browsers
+    expect(await api.downloads('brw_1')).toEqual(files)
+    expect([...await api.download('brw_1', 'a b.pdf')]).toEqual([0, 255, 7])
+    expect(calls[1].url).toBe('https://test.invalid/api/browsers/brw_1/downloads/a%20b.pdf')
+    expect(await api.upload('brw_1', 'x.txt', 'hello')).toEqual({ path: '/root/Uploads/x.txt', name: 'x.txt', size: 5 })
+    expect(calls[2]).toMatchObject({ method: 'POST', url: 'https://test.invalid/api/browsers/brw_1/files', body: { name: 'x.txt', content: 'aGVsbG8=' } })
+  })
+
+  it('a missing download is a NotFoundError with its code', async () => {
+    stubFull([{ status: 404, body: { code: 'DOWNLOAD_NOT_FOUND', error: 'No download named x' } }])
+    const err = await new Lizard(opts).browsers.download('brw_1', 'x').catch(e => e)
+    expect(err).toBeInstanceOf(NotFoundError)
+    expect(err.code).toBe('DOWNLOAD_NOT_FOUND')
+  })
+
+  it('refuses an upload over 25 MB before sending it', async () => {
+    const calls = stubFull([{ body: {} }])
+    await expect(new Lizard(opts).browsers.upload('brw_1', 'big', new Uint8Array(25 * 1024 * 1024 + 1))).rejects.toThrow(/at most/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('limits and profiles.list({ query }) + iterate', async () => {
+    const lim = { running: 2, runningLimit: 20, unit: 'sandboxes', vcpuLimit: null }
+    const prof = { id: 'bprof_1', name: 'shop', projectId: 'p1', region: 'us-east-1', createdAt: 'x', lastUsedAt: null, inUseBy: null }
+    const calls = stubFull([
+      { body: lim },
+      { body: { profiles: [prof], nextCursor: 'P1' } },
+      { body: { profiles: [{ ...prof, id: 'bprof_2' }], nextCursor: null } },
+    ])
+    const api = new Lizard(opts).browsers
+    expect(await api.limits({ projectId: 'p1' })).toEqual(lim)
+    expect(calls[0].url).toBe('https://test.invalid/api/browsers/limits?projectId=p1')
+    const ids: string[] = []
+    for await (const p of api.profiles.iterate({ query: 'sh', limit: 1 })) ids.push(p.id)
+    expect(ids).toEqual(['bprof_1', 'bprof_2'])
+    expect(calls[1].url).toBe('https://test.invalid/api/browser-profiles?query=sh&limit=1')
+    expect(calls[2].url).toBe('https://test.invalid/api/browser-profiles?query=sh&limit=1&cursor=P1')
+  })
+})

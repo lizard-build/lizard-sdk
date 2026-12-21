@@ -30,5 +30,6 @@ export type { RunnerCapacity, RunnerSizeCapacity, RunnerLimit } from './github-a
 export { BrowsersAPI, BrowserProfilesAPI, Browser } from './browsers'
 export type {
   BrowserInfo, BrowserSize, BrowserViewport, CreateBrowserOpts, BrowserCountry, BrowserCountries,
-  BrowserProfile, CreateBrowserProfileOpts, BrowserStopResult,
+  BrowserProfile, CreateBrowserProfileOpts, BrowserStopResult, BrowserMetadataFilter, ListBrowsersOpts, BrowserPage,
+  ListBrowserProfilesOpts, BrowserProfilePage, BrowserProxyInfo, BrowserProxyChange, BrowserDownload, BrowserUpload, BrowserLimits,
 } from './browsers'

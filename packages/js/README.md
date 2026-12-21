@@ -145,7 +145,7 @@ try {
 }
 ```
 
-`profile: 'new'` makes a profile with a random name; pass that name (or a `bprof_...` id) later to come back with the same cookies and logins. `lizard.browsers.profiles` creates, lists, renames and deletes profiles. `cdpUrl` and `liveUrl` carry access tokens: do not log them. See the [browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md).
+`profile: 'new'` makes a profile with a random name; pass that name (or a `bprof_...` id) later to come back with the same cookies and logins. `lizard.browsers.profiles` creates, lists, renames and deletes profiles. `cdpUrl`, `liveUrl` and `desktopUrl` carry access tokens: do not log them. A running browser can also change its proxy (`rotateProxy()`, `setProxy()`), list and fetch its downloads and take uploads for file inputs. See the [browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md).
 
 ## Run Python
 

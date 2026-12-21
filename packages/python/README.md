@@ -134,7 +134,7 @@ with lizard.browsers.create(country="us", profile="new") as browser, sync_playwr
     print(page.title(), browser.profile_name)
 ```
 
-`profile="new"` makes a profile with a random name; pass that name (or a `bprof_...` id) later to come back with the same cookies and logins. `lizard.browsers.profiles` creates, lists, renames and deletes profiles. `cdp_url` and `live_url` carry access tokens: do not log them (`repr()` leaves them out). See the [browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md).
+`profile="new"` makes a profile with a random name; pass that name (or a `bprof_...` id) later to come back with the same cookies and logins. `lizard.browsers.profiles` creates, lists, renames and deletes profiles. `cdp_url`, `live_url` and `desktop_url` carry access tokens: do not log them (`repr()` leaves them out). A running browser can also change its proxy (`rotate_proxy()`, `set_proxy()`), list and fetch its downloads and take uploads for file inputs. See the [browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md).
 
 ## Run Python
 

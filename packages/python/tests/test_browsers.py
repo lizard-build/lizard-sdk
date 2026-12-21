@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from lizard import Browser, ConflictError, Lizard, LizardError, NotFoundError
+from lizard import Browser, BrowserDownload, BrowserLimits, BrowserProxy, BrowserUpload, ConflictError, Lizard, LizardError, NotFoundError
 
 CONFIG = {"api_key": "liz_secret_key", "api_url": "https://test.invalid"}
 CDP = "wss://browsers.test.invalid/cdp?token=cdp-token-123"
@@ -27,6 +27,8 @@ def server(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         state["calls"].append(request)
         status, body = state["responses"].pop(0)
+        if isinstance(body, bytes):
+            return httpx.Response(status, content=body, headers={"Content-Type": "application/octet-stream"})
         return httpx.Response(status, json=body)
 
     original = httpx.Client.__init__
@@ -131,3 +133,116 @@ def test_countries(server):
     c = Lizard(**CONFIG).browsers.countries()
     assert c.countries[0].code == "us"
     assert c.proxy_price_per_gb == 4 and c.proxies_available is True
+
+
+DESK = "https://browsers.test.invalid/vnc?token=desk-token-789"
+FULL = {**BROWSER, "desktopUrl": DESK, "metadata": {"job": "crawl-42"}, "durationSeconds": 125, "browserCost": 0.0017}
+
+
+def test_create_sends_metadata_and_idempotency_key(server):
+    server["responses"] = [(200, FULL)]
+    b = Lizard(**CONFIG).browsers.create(metadata={"job": "crawl-42"}, idempotency_key="crawl-42")
+    call = server["calls"][0]
+    assert body(call) == {"metadata": {"job": "crawl-42"}}
+    assert call.headers["Idempotency-Key"] == "crawl-42"
+    assert call.headers["X-API-Key"] == "liz_secret_key"
+    assert b.desktop_url == DESK and b.metadata == {"job": "crawl-42"}
+    assert b.duration_seconds == 125 and b.browser_cost == 0.0017
+    assert "desk-token-789" not in repr(b)
+
+
+def test_create_without_key_sends_no_header_and_old_servers_still_parse(server):
+    server["responses"] = [(201, BROWSER)]
+    b = Lizard(**CONFIG).browsers.create()
+    assert "Idempotency-Key" not in server["calls"][0].headers
+    assert b.metadata == {} and b.desktop_url is None
+
+
+def test_list_filters_and_page(server):
+    server["responses"] = [(200, {"browsers": [FULL], "nextCursor": "C1"})]
+    items, nxt = Lizard(**CONFIG).browsers.list_page(status="running", metadata={"job": None, "team": "growth"}, limit=5, cursor="C0")
+    url = server["calls"][0].url
+    assert url.path == "/api/browsers"
+    assert url.params.get_list("metadata") == ["job", "team=growth"]
+    assert url.params["status"] == "running" and url.params["limit"] == "5" and url.params["cursor"] == "C0"
+    assert nxt == "C1" and items[0].id == "brw_1"
+
+
+def test_list_reads_an_older_plain_list(server):
+    server["responses"] = [(200, [BROWSER])]
+    assert [b.id for b in Lizard(**CONFIG).browsers.list(metadata=["job=1"])] == ["brw_1"]
+    assert server["calls"][0].url.params.get_list("metadata") == ["job=1"]
+
+
+def test_iterate_follows_cursors(server):
+    server["responses"] = [(200, {"browsers": [BROWSER], "nextCursor": "C1"}), (200, {"browsers": [{**BROWSER, "id": "brw_2"}], "nextCursor": None})]
+    assert [b.id for b in Lizard(**CONFIG).browsers.iterate(status="all")] == ["brw_1", "brw_2"]
+    assert server["calls"][1].url.params["cursor"] == "C1"
+    assert server["calls"][1].url.params["status"] == "all"
+
+
+def test_iterate_stops_on_a_repeated_cursor(server):
+    server["responses"] = [(200, {"browsers": [BROWSER], "nextCursor": "C1"}), (200, {"browsers": [BROWSER], "nextCursor": "C1"})]
+    assert len(list(Lizard(**CONFIG).browsers.iterate())) == 2
+
+
+def test_proxy_get_set_rotate(server):
+    info = {"mode": "lizard", "country": "us", "proxy": "lizard:us:x", "exitIp": "203.0.113.7"}
+    server["responses"] = [(200, FULL), (200, info), (200, {**FULL, "country": "de"}), (200, FULL), (200, FULL)]
+    lizard = Lizard(**CONFIG)
+    b = lizard.browsers.get("brw_1")
+    p = b.get_proxy()
+    assert isinstance(p, BrowserProxy) and p.exit_ip == "203.0.113.7" and p.mode == "lizard"
+    assert b.set_proxy(country="de") is b and b.country == "de"
+    assert server["calls"][2].method == "PATCH" and server["calls"][2].url.path == "/api/browsers/brw_1/proxy"
+    assert body(server["calls"][2]) == {"country": "de"}
+    b.rotate_proxy()
+    assert body(server["calls"][3]) == {"rotate": True}
+    lizard.browsers.set_proxy("brw_1", direct=True)
+    assert body(server["calls"][4]) == {"mode": "direct"}
+    with pytest.raises(ValueError, match="exactly one"):
+        lizard.browsers.set_proxy("brw_1", rotate=True, country="de")
+    with pytest.raises(ValueError):
+        lizard.browsers.set_proxy("brw_1")
+    assert len(server["calls"]) == 5
+
+
+def test_downloads_download_upload(server):
+    server["responses"] = [
+        (200, {"files": [{"name": "a b.pdf", "size": 3, "modifiedAt": "2026-12-21T00:00:00Z"}]}),
+        (200, b"\x00\xff\x07"),
+        (201, {"path": "/root/Uploads/x.txt", "name": "x.txt", "size": 5}),
+    ]
+    api = Lizard(**CONFIG).browsers
+    assert api.downloads("brw_1") == [BrowserDownload(name="a b.pdf", size=3, modified_at="2026-12-21T00:00:00Z")]
+    assert api.download("brw_1", "a b.pdf") == b"\x00\xff\x07"
+    assert server["calls"][1].url.raw_path == b"/api/browsers/brw_1/downloads/a%20b.pdf"
+    up = api.upload("brw_1", "x.txt", "hello")
+    assert up == BrowserUpload(path="/root/Uploads/x.txt", name="x.txt", size=5)
+    assert body(server["calls"][2]) == {"name": "x.txt", "content": "aGVsbG8="}
+
+
+def test_missing_download_and_oversized_upload(server):
+    server["responses"] = [(404, {"code": "DOWNLOAD_NOT_FOUND", "error": "No download named x"})]
+    with pytest.raises(NotFoundError) as err:
+        Lizard(**CONFIG).browsers.download("brw_1", "x")
+    assert err.value.code == "DOWNLOAD_NOT_FOUND"
+    with pytest.raises(ValueError, match="at most"):
+        Lizard(**CONFIG).browsers.upload("brw_1", "big", b"\0" * (25 * 1024 * 1024 + 1))
+    assert len(server["calls"]) == 1
+
+
+def test_limits_and_profile_search(server):
+    prof = {"id": "bprof_1", "name": "shop", "projectId": "p1"}
+    server["responses"] = [
+        (200, {"running": 1, "runningLimit": None, "unit": "vcpu", "vcpuLimit": 60}),
+        (200, {"profiles": [prof], "nextCursor": "P1"}),
+        (200, {"profiles": [{**prof, "id": "bprof_2"}], "nextCursor": None}),
+        (200, {"profiles": [prof]}),
+    ]
+    api = Lizard(**CONFIG).browsers
+    assert api.limits(project_id="p1") == BrowserLimits(running=1, running_limit=None, unit="vcpu", vcpu_limit=60)
+    assert server["calls"][0].url.params["projectId"] == "p1"
+    assert [p.id for p in api.profiles.iterate(query="sh", limit=1)] == ["bprof_1", "bprof_2"]
+    assert server["calls"][2].url.params["cursor"] == "P1" and server["calls"][2].url.params["query"] == "sh"
+    assert [p.name for p in api.profiles.list(query="sh")] == ["shop"]

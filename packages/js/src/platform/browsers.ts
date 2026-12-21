@@ -29,12 +29,20 @@ export interface BrowserInfo {
   cdpUrl: string | null
   /** A page that shows the browser live. Carries an access token too: do not log it. */
   liveUrl: string | null
+  /** The whole desktop the browser runs on (VNC), while it runs. Carries an access token: do not log it. */
+  desktopUrl: string | null
   createdAt: string
   stoppedAt: string | null
   /** When the browser stops by itself, or null for no limit. */
   expiresAt: string | null
   /** USD per hour while it runs, proxy traffic not included. */
   pricePerHour: number
+  /** Labels given at create (`metadata`). */
+  metadata: Record<string, string>
+  /** Seconds from start to stop (or now). */
+  durationSeconds: number
+  /** USD so far at `pricePerHour` (proxy traffic not included). */
+  browserCost: number
   /** Why it failed, when `status` is `failed`. */
   error?: string | null
 }
@@ -58,7 +66,91 @@ export interface CreateBrowserOpts {
   /** Solve CAPTCHAs automatically (default true). */
   solveCaptchas?: boolean
   viewport?: BrowserViewport
+  /** Labels to find it by later (`list({ metadata })`): up to 10 keys (key <= 64, value <= 256 characters). */
+  metadata?: Record<string, string>
+  /**
+   * Retry-safe launch: the same key (1-128 characters) within 24 h answers the browser the
+   * first request made, never a second one. Sent as the `Idempotency-Key` header.
+   */
+  idempotencyKey?: string
 }
+
+/**
+ * Label filters for `list()`: `{ job: 'crawl-42' }` (that value) or `{ job: true }` (has the key);
+ * or the API's own `['job', 'team=growth']`. All must match.
+ */
+export type BrowserMetadataFilter = Record<string, string | true> | string[]
+
+export interface ListBrowsersOpts {
+  projectId?: string
+  /** `running` (starting or running), `stopped`, or `all` (default). */
+  status?: 'running' | 'stopped' | 'all'
+  metadata?: BrowserMetadataFilter
+  /** Page size, 1-100 (default 50). */
+  limit?: number
+  /** The `nextCursor` of the previous page. */
+  cursor?: string
+}
+
+export interface BrowserPage { browsers: Browser[]; nextCursor: string | null }
+
+export interface ListBrowserProfilesOpts {
+  projectId?: string
+  /** Only profiles whose name contains this (case-insensitive). */
+  query?: string
+  /** Page size, 1-100 (default 50). */
+  limit?: number
+  /** The `nextCursor` of the previous page. */
+  cursor?: string
+}
+
+export interface BrowserProfilePage { profiles: BrowserProfile[]; nextCursor: string | null }
+
+/** How the browser goes out to the internet. */
+export interface BrowserProxyInfo {
+  /** `lizard` (a residential proxy in `country`), `custom` (your proxy) or `direct`. */
+  mode: 'lizard' | 'custom' | 'direct'
+  country: string | null
+  /** The proxy's display name (never its password), or null. */
+  proxy: string | null
+  /** The IP address the internet sees, checked while it runs; null when it could not be checked. */
+  exitIp: string | null
+}
+
+/**
+ * A proxy change, exactly one of: `{ rotate: true }` (a new residential IP in the same country),
+ * `{ country: 'de' }`, `{ mode: 'direct' }` (no proxy), `{ proxy: 'http://user:pass@host:port' }`.
+ */
+export type BrowserProxyChange = { rotate: true } | { country: string } | { mode: 'direct' } | { proxy: string }
+
+export interface BrowserDownload {
+  name: string
+  /** Bytes. */
+  size: number
+  modifiedAt: string
+}
+
+export interface BrowserUpload {
+  /** Where the file is inside the browser's machine: pass it to a file input (`setInputFiles`). */
+  path: string
+  /** The name it got there (made safe: letters, digits, `._-+()@` and spaces). */
+  name: string
+  size: number
+}
+
+export interface BrowserLimits {
+  /** Browsers running (or starting) that you can reach. */
+  running: number
+  /** The account's running-sandbox limit, which browsers count toward; null when the limit is in vCPU. */
+  runningLimit: number | null
+  /** `sandboxes` or `vcpu`: what the account's limit counts. */
+  unit: string | null
+  /** The account's vCPU limit for running sandboxes, when `unit` is `vcpu`. */
+  vcpuLimit: number | null
+}
+
+/** Uploads are at most 25 MB. */
+export const BROWSER_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
 export interface BrowserCountry { code: string; name: string }
 
@@ -94,7 +186,7 @@ export interface BrowserStopResult { id: string; status: 'stopped' }
 
 /** A browser start answers only once Chrome is running (10-20 s), so it gets a longer timeout. */
 const CREATE_TIMEOUT_MS = 150_000
-const SECRET_FIELDS = ['cdpUrl', 'liveUrl'] as const
+const SECRET_FIELDS = ['cdpUrl', 'liveUrl', 'desktopUrl'] as const
 const INSPECT = Symbol.for('nodejs.util.inspect.custom')
 function redacted(info: BrowserInfo): Record<string, unknown> {
   const shown: Record<string, unknown> = { ...(info as unknown as Record<string, unknown>) }
@@ -106,7 +198,7 @@ function redacted(info: BrowserInfo): Record<string, unknown> {
  * A running (or stopped) browser. The fields are the API's {@link BrowserInfo};
  * `stop()` stops it and saves its profile.
  *
- * `cdpUrl` and `liveUrl` carry access tokens; `console.log(browser)` shows them redacted.
+ * `cdpUrl`, `liveUrl` and `desktopUrl` carry access tokens; `console.log(browser)` shows them redacted.
  */
 export class Browser implements BrowserInfo {
   id!: string
@@ -121,14 +213,21 @@ export class Browser implements BrowserInfo {
   viewport!: BrowserViewport | null
   cdpUrl!: string | null
   liveUrl!: string | null
+  desktopUrl!: string | null
   createdAt!: string
   stoppedAt!: string | null
   expiresAt!: string | null
   pricePerHour!: number
+  metadata!: Record<string, string>
+  durationSeconds!: number
+  browserCost!: number
   error?: string | null
   declare private readonly api: BrowsersAPI
 
   constructor(info: BrowserInfo, api: BrowsersAPI) {
+    // Older servers leave these out.
+    this.desktopUrl = null
+    this.metadata = {}
     Object.assign(this, info)
     // Not enumerable: the client (and its API key) stays out of JSON.stringify and console.log.
     Object.defineProperty(this, 'api', { value: api, enumerable: false })
@@ -142,16 +241,114 @@ export class Browser implements BrowserInfo {
     this.status = result?.status ?? 'stopped'
     return result
   }
+
+  /** How it goes out now: mode, proxy, country and the exit IP (checked live, can take a few seconds). */
+  getProxy(): Promise<BrowserProxyInfo> {
+    return this.api.getProxy(this.id)
+  }
+
+  /** Change the proxy while it runs (exactly one of rotate, country, mode: 'direct', proxy). Updates this object. */
+  async setProxy(change: BrowserProxyChange): Promise<this> {
+    const fresh = await this.api.setProxy(this.id, change)
+    Object.assign(this, browserFields(fresh))
+    return this
+  }
+
+  /** A new residential IP in the same country (a new sticky session). Updates this object. */
+  rotateProxy(): Promise<this> {
+    return this.setProxy({ rotate: true })
+  }
+
+  /** Files it downloaded (finished ones), newest first. */
+  downloads(): Promise<BrowserDownload[]> {
+    return this.api.downloads(this.id)
+  }
+
+  /** A downloaded file's bytes (up to 15 MB), by its name in `downloads()`. */
+  download(name: string): Promise<Uint8Array> {
+    return this.api.download(this.id, name)
+  }
+
+  /** Put a file (up to 25 MB) into the browser's ~/Uploads; answers its `path` there, for a file input. */
+  upload(name: string, data: Uint8Array | ArrayBuffer | string): Promise<BrowserUpload> {
+    return this.api.upload(this.id, name, data)
+  }
+}
+
+/** A Browser's API fields, without its client. */
+function browserFields(b: Browser): BrowserInfo {
+  return { ...(b as unknown as BrowserInfo) }
+}
+
+function toBase64(data: Uint8Array | ArrayBuffer | string): { b64: string; size: number } {
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data : new Uint8Array(data)
+  if (typeof Buffer !== 'undefined') return { b64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'), size: bytes.byteLength }
+  let s = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { b64: btoa(s), size: bytes.byteLength }
+}
+
+/** The `metadata` query values: `key` (has it) or `key=value`. */
+export function metadataFilterValues(filter: BrowserMetadataFilter | undefined): string[] {
+  if (!filter) return []
+  if (Array.isArray(filter)) return filter
+  return Object.entries(filter).map(([k, v]) => (v === true ? k : `${k}=${v}`))
+}
+
+/** GET /api/browsers with its filters; `metadata` repeats. */
+export function browserListPath(opts: ListBrowsersOpts = {}): string {
+  const qs = new URLSearchParams()
+  if (opts.projectId !== undefined) qs.set('projectId', opts.projectId)
+  if (opts.status !== undefined) qs.set('status', opts.status)
+  for (const m of metadataFilterValues(opts.metadata)) qs.append('metadata', m)
+  if (opts.limit !== undefined) qs.set('limit', String(opts.limit))
+  if (opts.cursor) qs.set('cursor', opts.cursor)
+  return qs.size ? `/api/browsers?${qs}` : '/api/browsers'
+}
+
+/** One page, from `{items, nextCursor}`, an older `{items}` or a bare array. */
+function page<T>(res: unknown, key: 'browsers' | 'profiles'): { items: T[]; nextCursor: string | null } {
+  if (Array.isArray(res)) return { items: res as T[], nextCursor: null }
+  const r = (res ?? {}) as Record<string, unknown>
+  return { items: Array.isArray(r[key]) ? r[key] as T[] : [], nextCursor: typeof r.nextCursor === 'string' && r.nextCursor ? r.nextCursor : null }
+}
+
+/** Every item of every page; stops if a cursor repeats. */
+async function* followPages<T>(first: string | undefined, fetchPage: (cursor: string | undefined) => Promise<{ items: T[]; nextCursor: string | null }>): AsyncGenerator<T> {
+  const seen = new Set<string>()
+  let cursor = first
+  for (;;) {
+    const p = await fetchPage(cursor)
+    yield* p.items
+    if (!p.nextCursor || seen.has(p.nextCursor)) return
+    seen.add(p.nextCursor)
+    cursor = p.nextCursor
+  }
 }
 
 /** Browser profiles: cookies, logins and local storage kept between browsers. */
 export class BrowserProfilesAPI {
   constructor(private readonly client: PlatformClient, private readonly defaultProjectId: () => Promise<string | undefined>) {}
 
-  /** List profiles, optionally of one project. */
-  list(opts?: { projectId?: string }): Promise<BrowserProfile[]> {
-    return this.client.get<{ profiles: BrowserProfile[] }>(query('/api/browser-profiles', { projectId: opts?.projectId }))
-      .then(r => r.profiles)
+  /** One page of profiles, newest first (`query` matches the name). `iterate()` follows every page. */
+  async list(opts: ListBrowserProfilesOpts = {}): Promise<BrowserProfile[]> {
+    return (await this.listPage(opts)).profiles
+  }
+
+  /** One page of profiles and the cursor of the next (null on the last page). */
+  async listPage(opts: ListBrowserProfilesOpts = {}): Promise<BrowserProfilePage> {
+    const r = page<BrowserProfile>(await this.client.get(query('/api/browser-profiles', {
+      projectId: opts.projectId, query: opts.query, limit: opts.limit, cursor: opts.cursor || undefined,
+    })), 'profiles')
+    return { profiles: r.items, nextCursor: r.nextCursor }
+  }
+
+  /** Every profile, page after page: `for await (const p of lizard.browsers.profiles.iterate({ query: 'shop' }))`. */
+  iterate(opts: ListBrowserProfilesOpts = {}): AsyncGenerator<BrowserProfile> {
+    return followPages(opts.cursor, async cursor => {
+      const p = await this.listPage({ ...opts, cursor })
+      return { items: p.profiles, nextCursor: p.nextCursor }
+    })
   }
 
   /** Create a profile. No name: a random one such as `calm-otter`. */
@@ -210,23 +407,90 @@ export class BrowsersAPI {
    * Start a browser. Answers once Chrome is running (usually 10-20 s).
    *
    * Errors carry the server's `code`: `PROFILE_IN_USE` (409), `PROFILE_NOT_FOUND` (404),
-   * `PROFILE_NAME_TAKEN` (409), `BROWSER_START_FAILED` (502), `PROXY_NOT_CONFIGURED` (503).
+   * `PROFILE_NAME_TAKEN` (409), `BROWSER_START_FAILED` (502), `PROXY_NOT_CONFIGURED` (503),
+   * `INVALID_IDEMPOTENCY_KEY` (400), `IDEMPOTENCY_IN_PROGRESS` (409: the first launch with this key
+   * is still starting; retry shortly).
    */
   async create(opts: CreateBrowserOpts = {}): Promise<Browser> {
     const projectId = opts.projectId ?? await this.defaultProjectId()
     const body: Record<string, unknown> = {}
     if (projectId !== undefined) body.projectId = projectId
-    for (const key of ['country', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport'] as const) {
+    for (const key of ['country', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'metadata'] as const) {
       if (opts[key] !== undefined) body[key] = opts[key]
     }
-    const info = await this.client.post<BrowserInfo>('/api/browsers', body, CREATE_TIMEOUT_MS)
+    const headers = opts.idempotencyKey !== undefined ? { 'Idempotency-Key': opts.idempotencyKey } : undefined
+    const info = await this.client.post<BrowserInfo>('/api/browsers', body, CREATE_TIMEOUT_MS, headers)
     return new Browser(info, this)
   }
 
-  /** List browsers, optionally of one project. */
-  async list(opts?: { projectId?: string }): Promise<Browser[]> {
-    const r = await this.client.get<{ browsers: BrowserInfo[] }>(query('/api/browsers', { projectId: opts?.projectId }))
-    return r.browsers.map(b => new Browser(b, this))
+  /**
+   * One page of browsers, running first, then newest. Filter by `status` and `metadata` labels;
+   * `iterate()` follows every page.
+   */
+  async list(opts: ListBrowsersOpts = {}): Promise<Browser[]> {
+    return (await this.listPage(opts)).browsers
+  }
+
+  /** One page of browsers and the cursor of the next (null on the last page). */
+  async listPage(opts: ListBrowsersOpts = {}): Promise<BrowserPage> {
+    const r = page<BrowserInfo>(await this.client.get(browserListPath(opts)), 'browsers')
+    return { browsers: r.items.map(b => new Browser(b, this)), nextCursor: r.nextCursor }
+  }
+
+  /** Every browser, page after page: `for await (const b of lizard.browsers.iterate({ status: 'running' }))`. */
+  iterate(opts: ListBrowsersOpts = {}): AsyncGenerator<Browser> {
+    return followPages(opts.cursor, async cursor => {
+      const p = await this.listPage({ ...opts, cursor })
+      return { items: p.browsers, nextCursor: p.nextCursor }
+    })
+  }
+
+  /** How many browsers run, and the account limit they count toward (browsers are sandboxes). */
+  limits(opts: { projectId?: string } = {}): Promise<BrowserLimits> {
+    return this.client.get(query('/api/browsers/limits', { projectId: opts.projectId }))
+  }
+
+  /** How a browser goes out now: mode, proxy, country and the exit IP (checked live). */
+  getProxy(id: string): Promise<BrowserProxyInfo> {
+    return this.client.get(`/api/browsers/${segment(id)}/proxy`)
+  }
+
+  /**
+   * Change a running browser's proxy: exactly one of `{ rotate: true }`, `{ country }`,
+   * `{ mode: 'direct' }`, `{ proxy }`. Answers the browser as it is now. Open connections keep
+   * their route. Errors: `BROWSER_NOT_RUNNING` (409), `NO_LIZARD_PROXY` (409, rotate without a
+   * country), `PROXY_NOT_CONFIGURED` (503).
+   */
+  async setProxy(id: string, change: BrowserProxyChange): Promise<Browser> {
+    const keys = Object.keys(change ?? {}).filter(k => (change as Record<string, unknown>)[k] !== undefined)
+    if (keys.length !== 1) throw new TypeError('setProxy takes exactly one of { rotate: true }, { country }, { mode: "direct" }, { proxy }')
+    return new Browser(await this.client.patch<BrowserInfo>(`/api/browsers/${segment(id)}/proxy`, change), this)
+  }
+
+  /** A new residential IP in the same country (a new sticky session). */
+  rotateProxy(id: string): Promise<Browser> {
+    return this.setProxy(id, { rotate: true })
+  }
+
+  /** Files a running browser downloaded (finished ones), newest first. */
+  async downloads(id: string): Promise<BrowserDownload[]> {
+    const r = await this.client.get<{ files?: BrowserDownload[] }>(`/api/browsers/${segment(id)}/downloads`)
+    return r?.files ?? []
+  }
+
+  /** A downloaded file's bytes (up to 15 MB). `DOWNLOAD_NOT_FOUND` (404) when there is none by that name. */
+  download(id: string, name: string): Promise<Uint8Array> {
+    return this.client.bytes(`/api/browsers/${segment(id)}/downloads/${segment(name)}`)
+  }
+
+  /**
+   * Put a file (up to 25 MB) into a running browser's ~/Uploads. Answers its `path` there, for a
+   * file input: `page.setInputFiles('input[type=file]', upload.path)`. A string is sent as UTF-8.
+   */
+  async upload(id: string, name: string, data: Uint8Array | ArrayBuffer | string): Promise<BrowserUpload> {
+    const { b64, size } = toBase64(data)
+    if (size > BROWSER_UPLOAD_MAX_BYTES) throw new RangeError(`upload is ${size} bytes; at most ${BROWSER_UPLOAD_MAX_BYTES}`)
+    return this.client.post(`/api/browsers/${segment(id)}/files`, { name, content: b64 })
   }
 
   /** A browser by id. */

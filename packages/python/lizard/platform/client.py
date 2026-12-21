@@ -41,10 +41,18 @@ class PlatformClient:
     def get(self, path: str) -> Any:
         return self._json(self._http.get(path))
 
-    def post(self, path: str, body: Any = None, *, timeout: float | None = None) -> Any:
+    def post(self, path: str, body: Any = None, *, timeout: float | None = None, headers: dict[str, str] | None = None) -> Any:
         """``timeout`` (seconds) replaces the client's 120 s for a call known to be slow."""
-        kwargs = {} if timeout is None else {"timeout": max(timeout, 120)}
+        kwargs: dict[str, Any] = {} if timeout is None else {"timeout": max(timeout, 120)}
+        if headers:
+            kwargs["headers"] = headers
         return self._json(self._http.post(path, content=json.dumps(body) if body is not None else None, **kwargs))
+
+    def get_bytes(self, path: str) -> bytes:
+        """A GET whose answer is a file: its bytes as they are."""
+        res = self._http.get(path)
+        self._check(res)
+        return res.content
 
     def put(self, path: str, body: Any) -> Any:
         return self._json(self._http.put(path, json=body))
