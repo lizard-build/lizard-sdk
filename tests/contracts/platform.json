@@ -5246,5 +5246,487 @@
       }
     ],
     "expectRequests": 1
+  },
+  {
+    "name": "browsers.create",
+    "ts": {
+      "path": "browsers.create",
+      "args": [
+        {
+          "projectId": "p1",
+          "country": "us",
+          "profile": "new",
+          "size": "large",
+          "timeoutMinutes": 0,
+          "solveCaptchas": false,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          }
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.create",
+      "args": [],
+      "kwargs": {
+        "project_id": "p1",
+        "country": "us",
+        "profile": "new",
+        "size": "large",
+        "timeout_minutes": 0,
+        "solve_captchas": false,
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browsers",
+        "response": {
+          "id": "brw_1",
+          "status": "running",
+          "region": "us-east-1",
+          "size": "medium",
+          "country": "us",
+          "proxy": null,
+          "profileId": "bprof_1",
+          "profileName": "calm-otter",
+          "solveCaptchas": true,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          },
+          "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+          "liveUrl": "https://browsers.test.invalid/live?token=t",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "stoppedAt": null,
+          "expiresAt": "2026-12-21T01:00:00Z",
+          "pricePerHour": 0.05
+        },
+        "body": {
+          "projectId": "p1",
+          "country": "us",
+          "profile": "new",
+          "size": "large",
+          "timeoutMinutes": 0,
+          "solveCaptchas": false,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.create:minimal",
+    "ts": {
+      "path": "browsers.create",
+      "args": []
+    },
+    "py": {
+      "path": "browsers.create",
+      "args": []
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browsers",
+        "response": {
+          "id": "brw_1",
+          "status": "running",
+          "region": "us-east-1",
+          "size": "medium",
+          "country": "us",
+          "proxy": null,
+          "profileId": "bprof_1",
+          "profileName": "calm-otter",
+          "solveCaptchas": true,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          },
+          "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+          "liveUrl": "https://browsers.test.invalid/live?token=t",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "stoppedAt": null,
+          "expiresAt": "2026-12-21T01:00:00Z",
+          "pricePerHour": 0.05
+        },
+        "body": {}
+      }
+    ]
+  },
+  {
+    "name": "browsers.create:profile_in_use",
+    "ts": {
+      "path": "browsers.create",
+      "args": [
+        {
+          "profile": "calm-otter"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.create",
+      "args": [],
+      "kwargs": {
+        "profile": "calm-otter"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browsers",
+        "response": {
+          "code": "PROFILE_IN_USE",
+          "error": "Profile calm-otter is in use by brw_0"
+        },
+        "body": {
+          "profile": "calm-otter"
+        },
+        "status": 409
+      }
+    ],
+    "error": "in use"
+  },
+  {
+    "name": "browsers.list",
+    "ts": {
+      "path": "browsers.list",
+      "args": [
+        {
+          "projectId": "p1"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.list",
+      "args": [],
+      "kwargs": {
+        "project_id": "p1"
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browsers?projectId=p1",
+        "response": {
+          "browsers": [
+            {
+              "id": "brw_1",
+              "status": "running",
+              "region": "us-east-1",
+              "size": "medium",
+              "country": "us",
+              "proxy": null,
+              "profileId": "bprof_1",
+              "profileName": "calm-otter",
+              "solveCaptchas": true,
+              "viewport": {
+                "width": 1280,
+                "height": 800
+              },
+              "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+              "liveUrl": "https://browsers.test.invalid/live?token=t",
+              "createdAt": "2026-12-21T00:00:00Z",
+              "stoppedAt": null,
+              "expiresAt": "2026-12-21T01:00:00Z",
+              "pricePerHour": 0.05
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.get",
+    "ts": {
+      "path": "browsers.get",
+      "args": [
+        "brw_1"
+      ]
+    },
+    "py": {
+      "path": "browsers.get",
+      "args": [
+        "brw_1"
+      ]
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browsers/brw_1",
+        "response": {
+          "id": "brw_1",
+          "status": "running",
+          "region": "us-east-1",
+          "size": "medium",
+          "country": "us",
+          "proxy": null,
+          "profileId": "bprof_1",
+          "profileName": "calm-otter",
+          "solveCaptchas": true,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          },
+          "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+          "liveUrl": "https://browsers.test.invalid/live?token=t",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "stoppedAt": null,
+          "expiresAt": "2026-12-21T01:00:00Z",
+          "pricePerHour": 0.05
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.stop",
+    "ts": {
+      "path": "browsers.stop",
+      "args": [
+        "brw_1"
+      ]
+    },
+    "py": {
+      "path": "browsers.stop",
+      "args": [
+        "brw_1"
+      ]
+    },
+    "requests": [
+      {
+        "method": "DELETE",
+        "path": "/api/browsers/brw_1",
+        "response": {
+          "id": "brw_1",
+          "status": "stopped"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.countries",
+    "ts": {
+      "path": "browsers.countries",
+      "args": []
+    },
+    "py": {
+      "path": "browsers.countries",
+      "args": []
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browsers/countries",
+        "response": {
+          "countries": [
+            {
+              "code": "us",
+              "name": "United States"
+            }
+          ],
+          "proxyPricePerGb": 4,
+          "proxiesAvailable": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.create",
+    "ts": {
+      "path": "browsers.profiles.create",
+      "args": []
+    },
+    "py": {
+      "path": "browsers.profiles.create",
+      "args": []
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browser-profiles",
+        "response": {
+          "id": "bprof_1",
+          "name": "calm-otter",
+          "projectId": "p1",
+          "region": "us-east-1",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "lastUsedAt": null,
+          "inUseBy": null
+        },
+        "body": {}
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.create:named",
+    "ts": {
+      "path": "browsers.profiles.create",
+      "args": [
+        {
+          "name": "linkedin",
+          "projectId": "p1"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.create",
+      "args": [],
+      "kwargs": {
+        "name": "linkedin",
+        "project_id": "p1"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browser-profiles",
+        "response": {
+          "id": "bprof_1",
+          "name": "linkedin",
+          "projectId": "p1",
+          "region": "us-east-1",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "lastUsedAt": null,
+          "inUseBy": null
+        },
+        "body": {
+          "name": "linkedin",
+          "projectId": "p1"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.list",
+    "ts": {
+      "path": "browsers.profiles.list",
+      "args": [
+        {
+          "projectId": "p1"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.list",
+      "args": [],
+      "kwargs": {
+        "project_id": "p1"
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browser-profiles?projectId=p1",
+        "response": {
+          "profiles": [
+            {
+              "id": "bprof_1",
+              "name": "calm-otter",
+              "projectId": "p1",
+              "region": "us-east-1",
+              "createdAt": "2026-12-21T00:00:00Z",
+              "lastUsedAt": null,
+              "inUseBy": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.get",
+    "ts": {
+      "path": "browsers.profiles.get",
+      "args": [
+        "calm-otter"
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.get",
+      "args": [
+        "calm-otter"
+      ]
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browser-profiles/calm-otter",
+        "response": {
+          "id": "bprof_1",
+          "name": "calm-otter",
+          "projectId": "p1",
+          "region": "us-east-1",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "lastUsedAt": null,
+          "inUseBy": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.rename",
+    "ts": {
+      "path": "browsers.profiles.rename",
+      "args": [
+        "bprof_1",
+        "linkedin"
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.rename",
+      "args": [
+        "bprof_1",
+        "linkedin"
+      ]
+    },
+    "requests": [
+      {
+        "method": "PATCH",
+        "path": "/api/browser-profiles/bprof_1",
+        "response": {
+          "id": "bprof_1",
+          "name": "linkedin",
+          "projectId": "p1",
+          "region": "us-east-1",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "lastUsedAt": null,
+          "inUseBy": null
+        },
+        "body": {
+          "name": "linkedin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.delete",
+    "ts": {
+      "path": "browsers.profiles.delete",
+      "args": [
+        "a b/c"
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.delete",
+      "args": [
+        "a b/c"
+      ]
+    },
+    "requests": [
+      {
+        "method": "DELETE",
+        "path": "/api/browser-profiles/a%20b%2Fc",
+        "response": {
+          "ok": true
+        }
+      }
+    ]
   }
 ]

@@ -129,6 +129,7 @@ Pass `{ size: 'large' }` in TypeScript or `size="large"` in Python when creating
 | Drive a desktop (computer use) | `sandbox.desktop.start()`, `screenshot()`, `click()`, `type()` | Same on `sandbox.desktop` |
 | Reconnect to a running sandbox | `Sandbox.connect(id)` | `Sandbox.connect(id)` |
 | Keep files across sessions | `lizard.volumes.getOrCreate(name)` | `lizard.volumes.get_or_create(name)` |
+| Drive a cloud Chrome browser (Playwright, Puppeteer) with proxies and saved profiles | `lizard.browsers.create({ country: 'us', profile: 'new' })`, then `browser.cdpUrl` | `lizard.browsers.create(country="us", profile="new")`, then `browser.cdp_url` |
 | Manage cloud apps | `lizard.services`, `projects`, `addons` | Same namespaces |
 | Cap a workspace: sandboxes at once, CPU/RAM its services use | `lizard.workspaces.setLimits(id, { maxRunningSandboxes: 5, maxCpuVcpus: 2 })` | `lizard.workspaces.set_limits(id, max_running_sandboxes=5, max_cpu_vcpus=2)` |
 | Show your own prices to a workspace's scoped keys (resellers) | `lizard.workspaces.setResalePricing(id, { cpu: 4, sandbox: 4 })` | `lizard.workspaces.set_resale_pricing(id, cpu=4, sandbox=4)` |
@@ -179,6 +180,7 @@ The SDK also manages apps, Managed Postgres, Managed Redis, Managed Object Stora
 - [Billing and trial terms](https://lizard.build/docs/platform/billing/).
 - [TypeScript guide](https://github.com/lizard-build/lizard-sdk/blob/main/packages/js/README.md) and [Python guide](https://github.com/lizard-build/lizard-sdk/blob/main/packages/python/README.md): setup and runnable examples.
 - [Sandbox reference](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md): commands, files, code, ports, lifecycle, snapshots, fork and persistence.
+- [Browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md): cloud Chrome over CDP, proxies, profiles and CAPTCHA solving.
 - [Platform guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/platform.md): projects, workspaces, scoped keys and cloud services.
 - [CLI coverage and migration](https://github.com/lizard-build/lizard-sdk/blob/main/docs/cli-parity.md): native APIs, optional CLI adapter and backend limits.
 - [Changelog](https://github.com/lizard-build/lizard-sdk/blob/main/CHANGELOG.md): what changed in each release, including the API changes made before 1.0.

@@ -93,3 +93,5 @@ from .platform.git import GitAPI, GitClient, DEFAULT_GIT_URL
 from .platform.github_actions import GitHubActionsAPI, RunnerCapacity, RunnerSizeCapacity
 __all__ += ["GitHubActionsAPI", "RunnerCapacity", "RunnerSizeCapacity"]
 __all__ += ["LizardCLI", "CLIResult", "StorageAPI", "GitHubAPI", "GitAPI", "GitClient", "DEFAULT_GIT_URL"]
+from .platform.browsers import Browser, BrowserCountries, BrowserCountry, BrowserProfile, BrowserProfilesAPI, BrowsersAPI
+__all__ += ["Browser", "BrowserCountries", "BrowserCountry", "BrowserProfile", "BrowserProfilesAPI", "BrowsersAPI"]

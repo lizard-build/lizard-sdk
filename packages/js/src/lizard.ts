@@ -18,6 +18,7 @@ import { WorkspacesAPI } from './platform/workspaces'
 import { ApiKeysAPI } from './platform/api-keys'
 import { RegionsAPI } from './platform/regions'
 import { BillingAPI } from './platform/billing'
+import { BrowsersAPI } from './platform/browsers'
 import { Volume } from './volume'
 import type { CreateVolumeOpts, VolumeInfo } from './volume'
 
@@ -96,6 +97,12 @@ export class Lizard {
    * releases, webhooks, branch rules. Needs a key with no scopes.
    */
   readonly git: GitAPI
+  /**
+   * Lizard Browsers: Chrome in the cloud, driven over the Chrome DevTools Protocol
+   * (Playwright, Puppeteer), with residential proxies, saved profiles and CAPTCHA solving.
+   * New browsers and profiles go to the client's `project` when one is set.
+   */
+  readonly browsers: BrowsersAPI
 
   constructor(opts: LizardOpts) {
     this.config = new ConnectionConfig(opts)
@@ -116,6 +123,7 @@ export class Lizard {
     this.github = new GitHubAPI(platform)
     this.githubActions = new GitHubActionsAPI(platform)
     this.git = new GitAPI(this.config, opts.gitUrl)
+    this.browsers = new BrowsersAPI(platform, async () => (this.projectRef ? this.projectId() : undefined))
   }
 
   // ── Sandbox convenience methods (backward-compatible) ──────────────────

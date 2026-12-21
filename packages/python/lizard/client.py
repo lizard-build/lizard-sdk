@@ -7,6 +7,7 @@ from .platform.storage import StorageAPI
 from .platform.github import GitHubAPI
 from .platform.github_actions import GitHubActionsAPI
 from .platform.git import GitAPI
+from .platform.browsers import BrowsersAPI
 from .errors import LizardError
 from .platform import (
     AddonsAPI,
@@ -92,6 +93,10 @@ class Lizard:
         #: releases, webhooks, branch rules. Needs a key with no scopes. ``git_url`` (or
         #: LIZARD_GIT_URL) points it elsewhere.
         self.git = GitAPI(self._config, git_url)
+        #: Lizard Browsers: Chrome in the cloud, driven over the Chrome DevTools Protocol
+        #: (Playwright, Puppeteer), with residential proxies, saved profiles and CAPTCHA
+        #: solving. New browsers and profiles go to this client's ``project`` when one is set.
+        self.browsers = BrowsersAPI(_pc, lambda: self.project_id() if self._project_ref else None)
 
     def project_id(self) -> str:
         """Resolve the client's project reference to a stable project ID (cached)."""
