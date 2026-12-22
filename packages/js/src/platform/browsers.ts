@@ -403,6 +403,7 @@ export class BrowserProfilesAPI {
  *   const page = chrome.contexts()[0].pages()[0] ?? await chrome.contexts()[0].newPage()
  *   await page.goto('https://example.com')
  *   console.log(await page.title())
+ *   await chrome.close() // disconnects, so the script can exit
  * } finally {
  *   await browser.stop()
  * }

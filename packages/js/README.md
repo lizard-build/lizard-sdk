@@ -140,6 +140,7 @@ try {
   const page = context.pages()[0] ?? await context.newPage()
   await page.goto('https://example.com')
   console.log(await page.title(), browser.profileName)
+  await chrome.close() // disconnects, so the script can exit
 } finally {
   await browser.stop() // saves the profile
 }

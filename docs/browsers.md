@@ -22,12 +22,13 @@ try {
   const page = context.pages()[0] ?? await context.newPage()
   await page.goto('https://example.com')
   console.log(await page.title())
+  await chrome.close() // disconnects, so the script can exit
 } finally {
   await browser.stop()
 }
 ```
 
-Puppeteer connects the same way: `puppeteer.connect({ browserWSEndpoint: browser.cdpUrl })`.
+Puppeteer connects the same way: `puppeteer.connect({ browserWSEndpoint: browser.cdpUrl })`; end with `chrome.disconnect()`.
 
 Python, where the browser is a context manager that stops it on exit:
 
