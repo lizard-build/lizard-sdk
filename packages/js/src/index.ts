@@ -31,6 +31,8 @@ export type {
 
 export { Volume } from './volume'
 export type { VolumeInfo, CreateVolumeOpts } from './volume'
+export { SharedVolume } from './shared-volume'
+export type { SharedVolumeInfo, SharedVolumeAttachment, CreateSharedVolumeOpts, AttachSharedVolumeOpts } from './shared-volume'
 
 // Platform management API
 export { DeployHandle } from './platform/services'
