@@ -79,6 +79,16 @@ def test_keeps_zero_and_false(server):
     assert body(server["calls"][0]) == {"timeoutMinutes": 0, "solveCaptchas": False, "viewport": {"width": 1280, "height": 800}}
 
 
+def test_viewport_switches_and_no_proxy(server):
+    server["responses"] = [(201, {**BROWSER, "country": None, "fixedViewport": False, "allowResizing": True}), (201, BROWSER)]
+    lizard = Lizard(**CONFIG)
+    b = lizard.browsers.create(country=None, profile="linkedin", fixed_viewport=False, allow_resizing=True)
+    assert body(server["calls"][0]) == {"country": None, "profile": "linkedin", "fixedViewport": False, "allowResizing": True}
+    assert b.fixed_viewport is False and b.allow_resizing is True
+    lizard.browsers.create(profile="linkedin")
+    assert body(server["calls"][1]) == {"profile": "linkedin"}
+
+
 def test_uses_the_clients_project(server, monkeypatch):
     monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(
         200, json=[{"id": "p_abc", "name": "My Project", "slug": "my-project"}], request=httpx.Request("GET", url)))

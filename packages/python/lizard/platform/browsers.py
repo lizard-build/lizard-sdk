@@ -19,6 +19,14 @@ BrowserListStatus = Literal["running", "stopped", "all"]
 #: ``{"job": True}`` (has the key), or the API's own ``["job", "team=growth"]``. All must match.
 MetadataFilter = Union[Mapping[str, Union[str, bool, None]], Sequence[str]]
 
+class _Unset:
+    def __repr__(self) -> str:
+        return "<not given>"
+
+
+#: ``create(country=None)`` means no proxy, so "not given" needs a value of its own.
+_UNSET: Any = _Unset()
+
 #: A browser start answers only once Chrome is running (10-20 s), so it gets a longer timeout.
 _CREATE_TIMEOUT_S = 150
 
@@ -180,6 +188,10 @@ class Browser:
     solve_captchas: bool = True
     #: ``{"width": ..., "height": ...}`` or None.
     viewport: dict | None = None
+    #: Pages always render at the viewport size. None from an older server.
+    fixed_viewport: bool | None = None
+    #: Code may resize the browser window over CDP. None from an older server.
+    allow_resizing: bool | None = None
     #: The Chrome DevTools Protocol WebSocket URL (``wss://...``), with an access token.
     #: Playwright: ``chromium.connect_over_cdp(cdp_url)``.
     cdp_url: str | None = field(default=None, repr=False)
@@ -217,6 +229,8 @@ class Browser:
             profile_name=d.get("profileName"),
             solve_captchas=bool(d.get("solveCaptchas", True)),
             viewport=d.get("viewport"),
+            fixed_viewport=d.get("fixedViewport"),
+            allow_resizing=d.get("allowResizing"),
             cdp_url=d.get("cdpUrl"),
             live_url=d.get("liveUrl"),
             desktop_url=d.get("desktopUrl"),
@@ -420,13 +434,15 @@ class BrowsersAPI:
         self,
         *,
         project_id: str | None = None,
-        country: str | None = None,
+        country: str | None = _UNSET,
         proxy: str | None = None,
         profile: str | None = None,
         size: BrowserSize | None = None,
         timeout_minutes: int | None = None,
         solve_captchas: bool | None = None,
         viewport: dict | None = None,
+        fixed_viewport: bool | None = None,
+        allow_resizing: bool | None = None,
         metadata: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
     ) -> Browser:
@@ -434,6 +450,8 @@ class BrowsersAPI:
 
         :param project_id: The project it belongs to. Defaults to the client's ``project``.
         :param country: Two-letter country code: browse through a residential proxy there.
+            ``None`` = no proxy, also when the profile has a country. Left out, the profile's
+            country is used, if it has one.
         :param proxy: Your own proxy, e.g. ``http://user:pass@host:port``. Stored encrypted;
             shown without its password.
         :param profile: A profile id (``bprof_...``) or name, or ``"new"`` for a new profile
@@ -442,6 +460,10 @@ class BrowsersAPI:
         :param timeout_minutes: Stop after this many minutes (default 60; ``0`` = no limit).
         :param solve_captchas: Solve CAPTCHAs automatically (default True).
         :param viewport: ``{"width": 1280, "height": 800}``.
+        :param fixed_viewport: Pages always render at the viewport size, whatever size your code
+            asks for (default True).
+        :param allow_resizing: Your code may resize the browser window over CDP (default False).
+            Sites can notice a resized window.
         :param metadata: Labels to find it by later (``list(metadata=...)``): up to 10 keys
             (key <= 64, value <= 256 characters).
         :param idempotency_key: Retry-safe launch: the same key (1-128 characters) within 24 h
@@ -455,12 +477,15 @@ class BrowsersAPI:
         project_id = project_id if project_id is not None else self._default_project_id()
         body: dict[str, Any] = {}
         for key, value in (
-            ("projectId", project_id), ("country", country), ("proxy", proxy), ("profile", profile),
+            ("projectId", project_id), ("proxy", proxy), ("profile", profile),
             ("size", size), ("timeoutMinutes", timeout_minutes), ("solveCaptchas", solve_captchas),
-            ("viewport", viewport), ("metadata", dict(metadata) if metadata is not None else None),
+            ("viewport", viewport), ("fixedViewport", fixed_viewport), ("allowResizing", allow_resizing),
+            ("metadata", dict(metadata) if metadata is not None else None),
         ):
             if value is not None:
                 body[key] = value
+        if country is not _UNSET:
+            body["country"] = country
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
         return Browser._from_dict(self._client.post("/api/browsers", body, timeout=_CREATE_TIMEOUT_S, headers=headers), self)
 

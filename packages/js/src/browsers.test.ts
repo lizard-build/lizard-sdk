@@ -51,6 +51,16 @@ describe('lizard.browsers', () => {
     expect(calls[0].body).toEqual({ timeoutMinutes: 0, solveCaptchas: false })
   })
 
+  it('sends the viewport switches, and a null country as "no proxy"', async () => {
+    const calls = stub([{ status: 201, body: { ...browser, country: null, fixedViewport: false, allowResizing: true } }])
+    const b = await new Lizard(opts).browsers.create({ country: null, profile: 'linkedin', fixedViewport: false, allowResizing: true })
+    expect(calls[0].body).toEqual({ country: null, profile: 'linkedin', fixedViewport: false, allowResizing: true })
+    expect(b.fixedViewport).toBe(false)
+    expect(b.allowResizing).toBe(true)
+    await new Lizard(opts).browsers.create({ profile: 'linkedin' })
+    expect(calls[1].body).toEqual({ profile: 'linkedin' })
+  })
+
   it("puts new browsers and profiles in the client's project", async () => {
     const calls = stub([{ body: [{ id: 'p_abc', name: 'My Project', slug: 'my-project' }] }, { status: 201, body: browser }, { status: 201, body: { id: 'bprof_2', name: 'x' } }])
     const lizard = new Lizard({ ...opts, apiUrl: 'https://browsers-project.invalid', project: 'my-project' })

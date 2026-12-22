@@ -21,6 +21,10 @@ export interface BrowserInfo {
   profileName: string | null
   solveCaptchas: boolean
   viewport: BrowserViewport | null
+  /** Pages always render at the viewport size. Missing from older servers. */
+  fixedViewport?: boolean
+  /** Code may resize the browser window over CDP. Missing from older servers. */
+  allowResizing?: boolean
   /**
    * The Chrome DevTools Protocol WebSocket URL (`wss://...`). It carries an access token:
    * treat it like a password and do not log it. Playwright: `chromium.connectOverCDP(cdpUrl)`;
@@ -50,8 +54,11 @@ export interface BrowserInfo {
 export interface CreateBrowserOpts {
   /** The project the browser belongs to. Defaults to the client's `project`, if set. */
   projectId?: string
-  /** Two-letter country code: browse through a residential proxy in that country. */
-  country?: string
+  /**
+   * Two-letter country code: browse through a residential proxy in that country. `null` = no
+   * proxy, also when the profile has a country. Left out, the profile's country is used, if it has one.
+   */
+  country?: string | null
   /** Your own proxy, e.g. `http://user:pass@host:port`. Stored encrypted; shown without its password. */
   proxy?: string
   /**
@@ -66,6 +73,10 @@ export interface CreateBrowserOpts {
   /** Solve CAPTCHAs automatically (default true). */
   solveCaptchas?: boolean
   viewport?: BrowserViewport
+  /** Pages always render at the viewport size, whatever size your code asks for (default true). */
+  fixedViewport?: boolean
+  /** Your code may resize the browser window over CDP (default false). Sites can notice a resized window. */
+  allowResizing?: boolean
   /** Labels to find it by later (`list({ metadata })`): up to 10 keys (key <= 64, value <= 256 characters). */
   metadata?: Record<string, string>
   /**
@@ -211,6 +222,8 @@ export class Browser implements BrowserInfo {
   profileName!: string | null
   solveCaptchas!: boolean
   viewport!: BrowserViewport | null
+  fixedViewport?: boolean
+  allowResizing?: boolean
   cdpUrl!: string | null
   liveUrl!: string | null
   desktopUrl!: string | null
@@ -415,7 +428,7 @@ export class BrowsersAPI {
     const projectId = opts.projectId ?? await this.defaultProjectId()
     const body: Record<string, unknown> = {}
     if (projectId !== undefined) body.projectId = projectId
-    for (const key of ['country', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'metadata'] as const) {
+    for (const key of ['country', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'fixedViewport', 'allowResizing', 'metadata'] as const) {
       if (opts[key] !== undefined) body[key] = opts[key]
     }
     const headers = opts.idempotencyKey !== undefined ? { 'Idempotency-Key': opts.idempotencyKey } : undefined

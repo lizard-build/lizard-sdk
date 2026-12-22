@@ -53,13 +53,15 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 
 | TypeScript | Python | Meaning |
 | --- | --- | --- |
-| `country` | `country` | Two-letter country code: browse through a residential proxy in that country. `countries()` lists them. |
+| `country` | `country` | Two-letter country code: browse through a residential proxy in that country. `countries()` lists them. `null` (Python: `None`) means no proxy. Leave it out to use the profile's country, if it has one. |
 | `proxy` | `proxy` | Your own proxy URL, such as `http://user:pass@host:port`. The browser reports it without the password. |
 | `profile` | `profile` | A profile id (`bprof_...`) or name, or `'new'` for a new profile with a random name such as `calm-otter`. |
-| `size` | `size` | `'small'`, `'medium'` (default) or `'large'`. |
+| `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB) or `'large'` (8 vCPU, 16 GB, 80 GB). |
 | `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes. Default 60; `0` means no limit. |
 | `solveCaptchas` | `solve_captchas` | Solve CAPTCHAs automatically. Default on. |
 | `viewport` | `viewport` | `{ width, height }` in pixels. |
+| `fixedViewport` | `fixed_viewport` | Pages always render at the viewport size, whatever size your code asks for. Default on. |
+| `allowResizing` | `allow_resizing` | Your code may resize the browser window over CDP. Default off. Sites can notice a resized window. |
 | `metadata` | `metadata` | Labels to find the browser by later, such as `{ job: 'crawl-42' }`: up to 10 keys, each key up to 64 characters and each value up to 256. |
 | `idempotencyKey` | `idempotency_key` | Makes a launch safe to retry: a second request with the same key within 24 hours returns the browser the first one started instead of starting another. 1 to 128 characters, sent as the `Idempotency-Key` header. |
 | `projectId` | `project_id` | The project the browser belongs to. |
