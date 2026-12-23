@@ -79,6 +79,16 @@ def test_keeps_zero_and_false(server):
     assert body(server["calls"][0]) == {"timeoutMinutes": 0, "solveCaptchas": False, "viewport": {"width": 1280, "height": 800}}
 
 
+def test_viewport_switches_and_no_proxy(server):
+    server["responses"] = [(201, {**BROWSER, "country": None, "fixedViewport": False, "allowResizing": True}), (201, BROWSER)]
+    lizard = Lizard(**CONFIG)
+    b = lizard.browsers.create(country=None, profile="linkedin", fixed_viewport=False, allow_resizing=True)
+    assert body(server["calls"][0]) == {"country": None, "profile": "linkedin", "fixedViewport": False, "allowResizing": True}
+    assert b.fixed_viewport is False and b.allow_resizing is True
+    lizard.browsers.create(profile="linkedin")
+    assert body(server["calls"][1]) == {"profile": "linkedin"}
+
+
 def test_uses_the_clients_project(server, monkeypatch):
     monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(
         200, json=[{"id": "p_abc", "name": "My Project", "slug": "my-project"}], request=httpx.Request("GET", url)))
@@ -136,7 +146,8 @@ def test_countries(server):
 
 
 DESK = "https://browsers.test.invalid/vnc?token=desk-token-789"
-FULL = {**BROWSER, "desktopUrl": DESK, "metadata": {"job": "crawl-42"}, "durationSeconds": 125, "browserCost": 0.0017}
+FULL = {**BROWSER, "desktopUrl": DESK, "metadata": {"job": "crawl-42"}, "durationSeconds": 125, "browserCost": 0.0017,
+        "city": "Berlin", "proxyBytes": 1073741824, "proxyCost": 3}
 
 
 def test_create_sends_metadata_and_idempotency_key(server):
@@ -148,6 +159,7 @@ def test_create_sends_metadata_and_idempotency_key(server):
     assert call.headers["X-API-Key"] == "liz_secret_key"
     assert b.desktop_url == DESK and b.metadata == {"job": "crawl-42"}
     assert b.duration_seconds == 125 and b.browser_cost == 0.0017
+    assert b.city == "Berlin" and b.proxy_bytes == 1073741824 and b.proxy_cost == 3
     assert "desk-token-789" not in repr(b)
 
 
@@ -202,6 +214,8 @@ def test_proxy_get_set_rotate(server):
     assert body(server["calls"][4]) == {"mode": "direct"}
     with pytest.raises(ValueError, match="exactly one"):
         lizard.browsers.set_proxy("brw_1", rotate=True, country="de")
+    with pytest.raises(ValueError):
+        lizard.browsers.set_proxy("brw_1", rotate=True, city="Berlin")
     with pytest.raises(ValueError):
         lizard.browsers.set_proxy("brw_1")
     assert len(server["calls"]) == 5

@@ -233,6 +233,29 @@ In Python the classmethod is `Volume.resize(project_id, name_or_id, size_gb)` an
 
 Error codes: `volume_shrink_unsupported` (a smaller size), `volume_too_large` (above the size limit) and `volume_not_resizable` (an app's volume, not a sandbox volume) raise `LizardError`; `volume_too_full_to_shrink`, `volume_resize_in_progress` and `volume_not_provisioned` (a just-created volume; retry in a few seconds) raise `ConflictError`; `volume_capacity_unavailable` (no room on the volume's node) raises `LizardError`; `volume_resize_timeout` raises `TimeoutError` and leaves the size unchanged; `invalid_volume_size` means outside the project's limits.
 
+### Shared volumes
+
+A shared volume is one disk that several running sandboxes of a project mount at the same time, each at a path you choose, read/write or read-only. `us-east-1` only.
+
+```ts
+const vol = await lizard.sharedVolumes.create('team', { sizeGb: 20 })
+await lizard.sharedVolumes.attach(vol.id, first.sandboxId, { path: '/mnt/team' })
+await lizard.sharedVolumes.attach(vol.id, second.sandboxId, { path: '/mnt/team', readOnly: true })
+```
+
+```python
+vol = lizard.shared_volumes.create("team", size_gb=20)
+lizard.shared_volumes.attach(vol.id, first.sandbox_id, path="/mnt/team")
+lizard.shared_volumes.attach(vol.id, second.sandbox_id, path="/mnt/team", read_only=True)
+```
+
+`list()`, `get(id)`, `detach(id, sandboxId)` and `delete(id)` do the rest; `delete` removes every file and raises `ConflictError` while a sandbox mounts the volume.
+
+- Large files go at tens of MB/s. Many small files (`node_modules`, git checkouts, builds) are many times slower than on the sandbox's own disk: keep those local.
+- 1 to 100 GB, fixed at create; the whole size is billed until it is deleted. 20 volumes and 200 GB per account, or 2 and 10 GB before the first payment.
+- There is one copy and no backup, and a snapshot does not include the files.
+- A paused sandbox lets go of the volume and mounts it again after a resume, usually within seconds. Until `mountpoint -q /mnt/team` succeeds, the path is a plain folder on the sandbox's own disk.
+
 ## Lifecycle
 
 | Task | TypeScript | Python |

@@ -21,6 +21,8 @@ import { BillingAPI } from './platform/billing'
 import { BrowsersAPI } from './platform/browsers'
 import { Volume } from './volume'
 import type { CreateVolumeOpts, VolumeInfo } from './volume'
+import { SharedVolume } from './shared-volume'
+import type { AttachSharedVolumeOpts, CreateSharedVolumeOpts, SharedVolumeAttachment, SharedVolumeInfo } from './shared-volume'
 
 export interface LizardOpts extends ConnectionOpts {
   /**
@@ -188,6 +190,31 @@ export class Lizard {
       Volume.resize(await this.projectId(), nameOrId, sizeGb, { ...(await this.connectionOpts()), ...opts }),
     delete: async (nameOrId: string, opts?: ConnectionOpts): Promise<void> =>
       Volume.delete(await this.projectId(), nameOrId, { ...(await this.connectionOpts()), ...opts }),
+  }
+
+  /**
+   * Shared volumes in this client's project: one disk several running sandboxes mount at the
+   * same time. The same calls as the static {@link SharedVolume} methods.
+   *
+   * @example
+   * ```ts
+   * const vol = await lizard.sharedVolumes.create('team', { sizeGb: 20 })
+   * await lizard.sharedVolumes.attach(vol.id, sandbox.sandboxId, { path: '/mnt/team' })
+   * ```
+   */
+  readonly sharedVolumes = {
+    create: async (name: string, opts: CreateSharedVolumeOpts): Promise<SharedVolumeInfo> =>
+      SharedVolume.create(await this.projectId(), name, { ...(await this.connectionOpts()), ...opts }),
+    list: async (opts?: ConnectionOpts): Promise<SharedVolumeInfo[]> =>
+      SharedVolume.list(await this.projectId(), { ...(await this.connectionOpts()), ...opts }),
+    get: async (volumeId: string, opts?: ConnectionOpts): Promise<SharedVolumeInfo> =>
+      SharedVolume.get(volumeId, { ...(await this.connectionOpts()), ...opts }),
+    attach: async (volumeId: string, sandboxId: string, opts: AttachSharedVolumeOpts): Promise<SharedVolumeAttachment> =>
+      SharedVolume.attach(volumeId, sandboxId, { ...(await this.connectionOpts()), ...opts }),
+    detach: async (volumeId: string, sandboxId: string, opts?: ConnectionOpts): Promise<void> =>
+      SharedVolume.detach(volumeId, sandboxId, { ...(await this.connectionOpts()), ...opts }),
+    delete: async (volumeId: string, opts?: ConnectionOpts): Promise<void> =>
+      SharedVolume.delete(volumeId, { ...(await this.connectionOpts()), ...opts }),
   }
 
   // ── Account ───────────────────────────────────────────────────────────────

@@ -15,12 +15,18 @@ export interface BrowserInfo {
   size: BrowserSize
   /** Two-letter country of the residential proxy, or null. */
   country: string | null
+  /** The city its residential proxy is in, or null. Missing from older servers. */
+  city?: string | null
   /** The proxy's display name (never its password), or null. */
   proxy: string | null
   profileId: string | null
   profileName: string | null
   solveCaptchas: boolean
   viewport: BrowserViewport | null
+  /** Pages always render at the viewport size. Missing from older servers. */
+  fixedViewport?: boolean
+  /** Code may resize the browser window over CDP. Missing from older servers. */
+  allowResizing?: boolean
   /**
    * The Chrome DevTools Protocol WebSocket URL (`wss://...`). It carries an access token:
    * treat it like a password and do not log it. Playwright: `chromium.connectOverCDP(cdpUrl)`;
@@ -43,6 +49,10 @@ export interface BrowserInfo {
   durationSeconds: number
   /** USD so far at `pricePerHour` (proxy traffic not included). */
   browserCost: number
+  /** Bytes sent and received through the residential proxy, read once a minute and at the stop. Missing from older servers. */
+  proxyBytes?: number
+  /** USD so far for `proxyBytes`. */
+  proxyCost?: number
   /** Why it failed, when `status` is `failed`. */
   error?: string | null
 }
@@ -50,8 +60,13 @@ export interface BrowserInfo {
 export interface CreateBrowserOpts {
   /** The project the browser belongs to. Defaults to the client's `project`, if set. */
   projectId?: string
-  /** Two-letter country code: browse through a residential proxy in that country. */
-  country?: string
+  /**
+   * Two-letter country code: browse through a residential proxy in that country. `null` = no
+   * proxy, also when the profile has a country. Left out, the profile's country is used, if it has one.
+   */
+  country?: string | null
+  /** A city of `country`, by its name in `cities(country)`: the residential proxy is in that city. */
+  city?: string
   /** Your own proxy, e.g. `http://user:pass@host:port`. Stored encrypted; shown without its password. */
   proxy?: string
   /**
@@ -66,6 +81,10 @@ export interface CreateBrowserOpts {
   /** Solve CAPTCHAs automatically (default true). */
   solveCaptchas?: boolean
   viewport?: BrowserViewport
+  /** Pages always render at the viewport size, whatever size your code asks for (default true). */
+  fixedViewport?: boolean
+  /** Your code may resize the browser window over CDP (default false). Sites can notice a resized window. */
+  allowResizing?: boolean
   /** Labels to find it by later (`list({ metadata })`): up to 10 keys (key <= 64, value <= 256 characters). */
   metadata?: Record<string, string>
   /**
@@ -111,6 +130,8 @@ export interface BrowserProxyInfo {
   /** `lizard` (a residential proxy in `country`), `custom` (your proxy) or `direct`. */
   mode: 'lizard' | 'custom' | 'direct'
   country: string | null
+  /** Missing from older servers. */
+  city?: string | null
   /** The proxy's display name (never its password), or null. */
   proxy: string | null
   /** The IP address the internet sees, checked while it runs; null when it could not be checked. */
@@ -118,10 +139,10 @@ export interface BrowserProxyInfo {
 }
 
 /**
- * A proxy change, exactly one of: `{ rotate: true }` (a new residential IP in the same country),
- * `{ country: 'de' }`, `{ mode: 'direct' }` (no proxy), `{ proxy: 'http://user:pass@host:port' }`.
+ * A proxy change, exactly one of: `{ rotate: true }` (a new residential IP in the same place),
+ * `{ country: 'de' }` or `{ country: 'de', city: 'Berlin' }`, `{ mode: 'direct' }` (no proxy), `{ proxy: 'http://user:pass@host:port' }`.
  */
-export type BrowserProxyChange = { rotate: true } | { country: string } | { mode: 'direct' } | { proxy: string }
+export type BrowserProxyChange = { rotate: true } | { country: string; city?: string } | { mode: 'direct' } | { proxy: string }
 
 export interface BrowserDownload {
   name: string
@@ -160,6 +181,8 @@ export interface BrowserCountries {
   proxyPricePerGb: number
   /** False when residential proxies are not available right now. */
   proxiesAvailable: boolean
+  /** Whether `city` can be used right now. Missing from older servers. */
+  citiesAvailable?: boolean
 }
 
 export interface BrowserProfile {
@@ -172,6 +195,9 @@ export interface BrowserProfile {
   lastUsedAt: string | null
   /** The id of the running browser using this profile, or null. */
   inUseBy: string | null
+  /** Where its browsers go out from when `create()` names no place, or null. Missing from older servers. */
+  country?: string | null
+  city?: string | null
 }
 
 export interface CreateBrowserProfileOpts {
@@ -179,6 +205,10 @@ export interface CreateBrowserProfileOpts {
   name?: string
   /** Defaults to the client's `project`, if set. */
   projectId?: string
+  /** Where its browsers go out from when `create()` names no place. */
+  country?: string
+  /** A city of `country`. */
+  city?: string
 }
 
 /** What stopping a browser answers. */
@@ -206,11 +236,14 @@ export class Browser implements BrowserInfo {
   region!: string
   size!: BrowserSize
   country!: string | null
+  city?: string | null
   proxy!: string | null
   profileId!: string | null
   profileName!: string | null
   solveCaptchas!: boolean
   viewport!: BrowserViewport | null
+  fixedViewport?: boolean
+  allowResizing?: boolean
   cdpUrl!: string | null
   liveUrl!: string | null
   desktopUrl!: string | null
@@ -221,6 +254,8 @@ export class Browser implements BrowserInfo {
   metadata!: Record<string, string>
   durationSeconds!: number
   browserCost!: number
+  proxyBytes?: number
+  proxyCost?: number
   error?: string | null
   declare private readonly api: BrowsersAPI
 
@@ -254,7 +289,7 @@ export class Browser implements BrowserInfo {
     return this
   }
 
-  /** A new residential IP in the same country (a new sticky session). Updates this object. */
+  /** A new residential IP in the same country, and city if it has one. Updates this object. */
   rotateProxy(): Promise<this> {
     return this.setProxy({ rotate: true })
   }
@@ -357,6 +392,8 @@ export class BrowserProfilesAPI {
     const body: Record<string, unknown> = {}
     if (opts.name !== undefined) body.name = opts.name
     if (projectId !== undefined) body.projectId = projectId
+    if (opts.country !== undefined) body.country = opts.country
+    if (opts.city !== undefined) body.city = opts.city
     return this.client.post('/api/browser-profiles', body)
   }
 
@@ -390,6 +427,7 @@ export class BrowserProfilesAPI {
  *   const page = chrome.contexts()[0].pages()[0] ?? await chrome.contexts()[0].newPage()
  *   await page.goto('https://example.com')
  *   console.log(await page.title())
+ *   await chrome.close() // disconnects, so the script can exit
  * } finally {
  *   await browser.stop()
  * }
@@ -408,14 +446,14 @@ export class BrowsersAPI {
    *
    * Errors carry the server's `code`: `PROFILE_IN_USE` (409), `PROFILE_NOT_FOUND` (404),
    * `PROFILE_NAME_TAKEN` (409), `BROWSER_START_FAILED` (502), `PROXY_NOT_CONFIGURED` (503),
-   * `INVALID_IDEMPOTENCY_KEY` (400), `IDEMPOTENCY_IN_PROGRESS` (409: the first launch with this key
+   * `CITY_NOT_FOUND` (400), `CITY_BUSY` and `CITIES_NOT_AVAILABLE` (503), `INVALID_IDEMPOTENCY_KEY` (400), `IDEMPOTENCY_IN_PROGRESS` (409: the first launch with this key
    * is still starting; retry shortly).
    */
   async create(opts: CreateBrowserOpts = {}): Promise<Browser> {
     const projectId = opts.projectId ?? await this.defaultProjectId()
     const body: Record<string, unknown> = {}
     if (projectId !== undefined) body.projectId = projectId
-    for (const key of ['country', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'metadata'] as const) {
+    for (const key of ['country', 'city', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'fixedViewport', 'allowResizing', 'metadata'] as const) {
       if (opts[key] !== undefined) body[key] = opts[key]
     }
     const headers = opts.idempotencyKey !== undefined ? { 'Idempotency-Key': opts.idempotencyKey } : undefined
@@ -456,18 +494,18 @@ export class BrowsersAPI {
   }
 
   /**
-   * Change a running browser's proxy: exactly one of `{ rotate: true }`, `{ country }`,
+   * Change a running browser's proxy: exactly one of `{ rotate: true }`, `{ country }` (with `city`),
    * `{ mode: 'direct' }`, `{ proxy }`. Answers the browser as it is now. Open connections keep
    * their route. Errors: `BROWSER_NOT_RUNNING` (409), `NO_LIZARD_PROXY` (409, rotate without a
    * country), `PROXY_NOT_CONFIGURED` (503).
    */
   async setProxy(id: string, change: BrowserProxyChange): Promise<Browser> {
     const keys = Object.keys(change ?? {}).filter(k => (change as Record<string, unknown>)[k] !== undefined)
-    if (keys.length !== 1) throw new TypeError('setProxy takes exactly one of { rotate: true }, { country }, { mode: "direct" }, { proxy }')
+    if (keys.filter(k => k !== 'city').length !== 1 || (keys.includes('city') && !keys.includes('country'))) throw new TypeError('setProxy takes exactly one of { rotate: true }, { country } (with city), { mode: "direct" }, { proxy }')
     return new Browser(await this.client.patch<BrowserInfo>(`/api/browsers/${segment(id)}/proxy`, change), this)
   }
 
-  /** A new residential IP in the same country (a new sticky session). */
+  /** A new residential IP in the same country, and city if it has one. */
   rotateProxy(id: string): Promise<Browser> {
     return this.setProxy(id, { rotate: true })
   }
@@ -506,5 +544,10 @@ export class BrowsersAPI {
   /** Countries residential proxies can browse from, and the proxy price. */
   countries(): Promise<BrowserCountries> {
     return this.client.get('/api/browsers/countries')
+  }
+
+  /** The cities of a country (`de`) a residential proxy can be in, by name. */
+  async cities(country: string): Promise<string[]> {
+    return (await this.client.get<{ cities?: string[] }>(query('/api/browsers/cities', { country })))?.cities ?? []
   }
 }

@@ -25,6 +25,7 @@ from .platform import (
 from .project import resolve_project_id
 from .sandbox import Sandbox, SandboxInfo
 from .volume import Volume, VolumeInfo
+from .shared_volume import SharedVolume, SharedVolumeAttachment, SharedVolumeInfo
 
 
 class Lizard:
@@ -79,6 +80,8 @@ class Lizard:
         self.billing = BillingAPI(_pc)
         #: Persistent volumes in this client's project.
         self.volumes = _ProjectVolumes(self)
+        #: Shared volumes in this client's project: one disk several running sandboxes mount.
+        self.shared_volumes = _ProjectSharedVolumes(self)
         self.projects = ProjectsAPI(_pc)
         self.services = ServicesAPI(_pc)
         self.addons = AddonsAPI(_pc)
@@ -242,3 +245,38 @@ class _ProjectVolumes:
         # takes a project_id, so calling it here raised "unexpected keyword argument
         # 'api_key'". lizard.volumes.delete(name) is the name that matches the JS SDK.
         Volume.remove(self._parent.project_id(), name_or_id, **self._kw())
+
+
+class _ProjectSharedVolumes:
+    """:class:`SharedVolume` calls bound to a client's project. Reached as
+    ``lizard.shared_volumes``.
+
+    Example::
+
+        vol = lizard.shared_volumes.create("team", size_gb=20)
+        lizard.shared_volumes.attach(vol.id, sandbox.sandbox_id, path="/mnt/team")
+    """
+
+    def __init__(self, parent: "Lizard") -> None:
+        self._parent = parent
+
+    def _kw(self) -> dict:
+        return {"api_key": self._parent._config.api_key, "api_url": self._parent._config.api_url}
+
+    def create(self, name: str, *, size_gb: int, region: str = "us-east-1") -> SharedVolumeInfo:
+        return SharedVolume.create(self._parent.project_id(), name, size_gb=size_gb, region=region, **self._kw())
+
+    def list(self) -> list[SharedVolumeInfo]:
+        return SharedVolume.list(self._parent.project_id(), **self._kw())
+
+    def get(self, volume_id: str) -> SharedVolumeInfo:
+        return SharedVolume.get(volume_id, **self._kw())
+
+    def attach(self, volume_id: str, sandbox_id: str, *, path: str, read_only: bool = False) -> SharedVolumeAttachment:
+        return SharedVolume.attach(volume_id, sandbox_id, path=path, read_only=read_only, **self._kw())
+
+    def detach(self, volume_id: str, sandbox_id: str) -> None:
+        SharedVolume.detach(volume_id, sandbox_id, **self._kw())
+
+    def delete(self, volume_id: str) -> None:
+        SharedVolume.delete(volume_id, **self._kw())
