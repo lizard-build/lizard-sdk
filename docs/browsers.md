@@ -148,6 +148,8 @@ Browsers are sandboxes, so they count toward the account's limit on running sand
 | `setProxy({ mode: 'direct' })` | `set_proxy(direct=True)` | No proxy. |
 | `setProxy({ proxy: 'http://user:pass@host:port' })` | `set_proxy(proxy="http://user:pass@host:port")` | Your own proxy. |
 
+The browser's language and time zone match the country it goes out from and follow each change, in open pages too. A change to another country takes about 10 seconds. A Playwright context with its own `locale` or `timezoneId` keeps them.
+
 Connections that are already open keep their route; new ones use the new proxy. On a `Browser` object the methods update the object. On `lizard.browsers` they take the browser id first and return the browser as it is after the change.
 
 ```ts
