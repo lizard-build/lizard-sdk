@@ -4,6 +4,7 @@ from .sandbox import Sandbox, SandboxInfo, SandboxSnapshot, SnapshotScope, Expos
 from .errors import ConfigApplyError, LizardError, AuthenticationError, NotFoundError, ConflictError, TimeoutError, PaymentRequiredError, LimitExceededError
 from .code_interpreter import CodeSandbox, Execution, ExecutionError, CodeContext
 from .volume import Volume, VolumeInfo
+from .shared_volume import SharedVolume, SharedVolumeAttachment, SharedVolumeInfo
 from .platform import (
     Addon,
     AddonsAPI,
@@ -72,6 +73,7 @@ __all__ = [
     "CodeContext",
     "Volume",
     "VolumeInfo",
+    "SharedVolume", "SharedVolumeAttachment", "SharedVolumeInfo",
     # Platform
     "Addon", "AddonsAPI", "AddonType",
     "ApiKey", "ApiKeyScope", "ApiKeysAPI",
