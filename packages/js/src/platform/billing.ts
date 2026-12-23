@@ -286,14 +286,18 @@ export class BillingAPI {
     }))
   }
 
-  /** Cost summary for the current billing period, broken down by resource. */
-  summary(): Promise<unknown> {
-    return this.client.get('/api/billing/summary')
+  /**
+   * Usage and cost of a workspace, broken down by project and resource. Any member of the
+   * workspace may read it. `range` defaults to the server's (`period` is the current
+   * billing period).
+   */
+  summary(opts: { workspaceId: string; range?: 'period' | '1h' | '6h' | '24h' | '7d' | '14d' | '30d' | '90d' }): Promise<unknown> {
+    return this.client.get(query('/api/billing/summary', { workspaceId: opts.workspaceId, range: opts.range }))
   }
 
-  /** Live (not-yet-invoiced) usage accumulating right now. */
-  live(): Promise<unknown> {
-    return this.client.get('/api/billing/live')
+  /** Live (not-yet-invoiced) usage of a workspace accumulating right now. Owner only (403 for members). */
+  live(opts: { workspaceId: string }): Promise<unknown> {
+    return this.client.get(query('/api/billing/live', { workspaceId: opts.workspaceId }))
   }
 
   /** Saved cards. Cards are added in Checkout or on the Billing page. */

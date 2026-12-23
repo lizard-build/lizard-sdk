@@ -187,7 +187,7 @@ class CodeSandbox(Sandbox):
             rest = {k: v for k, v in args.items() if k != "code"}
             encoded = base64.b64encode(json.dumps({**rest, "codeFile": code_file}).encode()).decode("ascii")
 
-        state: dict[str, Any] = {"part": "", "fatal": None, "saw": False}
+        state: dict[str, Any] = {"part": "", "fatal": None, "saw": False, "done": False}
         stderr: list[str] = []
 
         def on_line(line: str) -> None:
@@ -206,6 +206,8 @@ class CodeSandbox(Sandbox):
             if not isinstance(ev, dict):
                 return
             state["saw"] = True
+            if ev.get("type") == "done":
+                state["done"] = True
             if ev.get("type") == "fatal":
                 state["fatal"] = ev.get("message", "code runner failed")
             else:
@@ -222,3 +224,10 @@ class CodeSandbox(Sandbox):
         if result.exit_code != 0 or not state["saw"]:
             detail = "\n".join(stderr[-20:]).strip() or f"exit code {result.exit_code}"
             raise LizardError(f"Code runner failed (python3 is required in the sandbox): {detail}")
+        # A run always ends with a ``done`` event. Without it the output is partial: past the
+        # exec output limit the platform stops sending lines, so later results, errors and
+        # ``done`` are lost.
+        if args.get("action") == "run" and not state["done"]:
+            raise LizardError(
+                "Code output exceeded the 512 KiB exec output limit; the run's remaining output and result were lost"
+                if result.truncated else "Code runner ended before the run finished")

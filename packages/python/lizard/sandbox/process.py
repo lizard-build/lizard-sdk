@@ -158,7 +158,8 @@ class Process:
 
         stdout_parts: list[str] = []
         stderr_parts: list[str] = []
-        exit_code = 0
+        exit_code: int | None = None
+        truncated = False
 
         with httpx.stream(
             "POST",
@@ -192,11 +193,22 @@ class Process:
                     on_pid(ev["pid"])
                 if ev.get("exitCode") is not None:
                     exit_code = ev["exitCode"]
+                if ev.get("truncated"):
+                    truncated = True
+
+        if exit_code is None:
+            # The platform always ends the stream with the exit event; a stream that ends
+            # without one did not finish, and reporting exit code 0 would claim it succeeded.
+            from ..errors import LizardError
+            err = LizardError("Exec stream ended without exit status")
+            err.code = "EXEC_STREAM_INCOMPLETE"
+            raise err
 
         return ProcessResult(
             stdout="\n".join(stdout_parts),
             stderr="\n".join(stderr_parts),
             exit_code=exit_code,
+            truncated=truncated,
         )
 
     def list(self) -> list[ProcessInfo]:

@@ -374,7 +374,7 @@ carry over between runs. A sandbox that was already running is left running.
 still be changed, run and deleted. So create the sandbox and schedule it in one go:
 
 ```ts
-const sandbox = await Sandbox.create('claude', { projectId, timeoutMs: 0 })
+const sandbox = await Sandbox.create('claude', { projectId, onTimeout: 'pause' })
 const s = await sandbox.schedule({ every: '5m', prompt: 'Continue the research in /workspace/research; append findings to notes.md' })
 // or a command, on a cron:
 await sandbox.schedule({ cron: '0 9 * * mon-fri', timezone: 'Europe/Berlin', command: './report.sh', timeoutSeconds: 900 })
@@ -385,7 +385,7 @@ await Sandbox.deleteSchedule(s.id)
 ```
 
 ```python
-sandbox = Sandbox.create("claude", project_id=project_id, timeout_ms=0)
+sandbox = Sandbox.create("claude", project_id=project_id, on_timeout="pause")
 s = sandbox.schedule(every="5m", prompt="Continue the research in /workspace/research")
 Sandbox.run_schedule(s["id"])
 runs = Sandbox.schedule_runs(s["id"])
@@ -406,7 +406,11 @@ Sandbox.delete_schedule(s["id"])
 - Prompt schedules need a key with no scopes (403 `ACCOUNT_SCOPE_REQUIRED`), and only whoever
   created one may change or run it (403 `SCHEDULE_CREATOR_ONLY`). At most 50 schedules per account
   (429 `SCHEDULE_LIMIT`). Not on every account yet: 403 `SCHEDULES_NOT_ENABLED`.
-- Keep the sandbox from expiring (`timeoutMs: 0`).
+- Create the sandbox with `onTimeout: 'pause'` / `on_timeout="pause"`: it is paused, not deleted, at
+  the end of its lifetime (5 minutes by default), and sleeps between runs. Without it the sandbox and
+  its schedule are deleted then. `timeoutMs: 0` keeps it running, and billed, all the time: a run puts
+  back to sleep only a sandbox it woke. The trial has no pause at the end of a lifetime: a trial
+  sandbox is deleted within 1 hour.
 
 ## Environments
 
