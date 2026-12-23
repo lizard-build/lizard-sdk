@@ -176,14 +176,24 @@ class ServicesAPI:
             "dockerfilePath": dockerfile_path,
             "context": root_directory,
             "envVars": env_vars,
-            "skipInitialDeploy": skip_initial_deploy,
+            # The create route does not store dockerfilePath, so a service that names one is
+            # created without deploying, given its Dockerfile through config:apply, then deployed.
+            "skipInitialDeploy": skip_initial_deploy if dockerfile_path is None else True,
             "cpuLimit": cpu_limit,
             "memoryLimit": memory_limit,
             "containerPort": port,
             "region": region,
         }
         svc = self._client.post(f"/api/projects/{_q(project_id)}/apps", {k: v for k, v in body.items() if v is not None})
-        handle = DeployHandle(self._client, svc["id"], svc.get("buildId"))
+        build_id = svc.get("buildId")
+        if dockerfile_path is not None:
+            applied = self._client.apply_config(project_id, {"services": [{"id": svc["id"], "dockerfilePath": dockerfile_path}]})
+            # config:apply redeploys a running service itself; anything else is deployed here.
+            running = any(s.get("id") == svc["id"] and s.get("status") == "running"
+                          for s in (applied or {}).get("services") or [])
+            if not skip_initial_deploy and not running:
+                build_id = self._client.post(f"/api/apps/{_q(svc['id'])}/redeploy")["id"]
+        handle = DeployHandle(self._client, svc["id"], build_id)
         if wait_for_deploy:
             handle.wait()
         return handle

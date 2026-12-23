@@ -519,6 +519,84 @@
     "expectRequests": 1
   },
   {
+    "name": "services.deploy.dockerfilePath",
+    "ts": {
+      "path": "services.deploy",
+      "args": [
+        {
+          "projectId": "p1",
+          "name": "api",
+          "repoUrl": "https://github.com/example/app",
+          "dockerfilePath": "docker/Dockerfile"
+        }
+      ]
+    },
+    "py": {
+      "path": "services.deploy",
+      "args": [],
+      "kwargs": {
+        "project_id": "p1",
+        "name": "api",
+        "repo_url": "https://github.com/example/app",
+        "dockerfile_path": "docker/Dockerfile"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/projects/p1/apps",
+        "response": {
+          "id": "s1",
+          "name": "api",
+          "projectId": "p1",
+          "status": "none",
+          "deployStatus": "idle",
+          "deferredDeploy": true
+        },
+        "body": {
+          "name": "api",
+          "sourceType": "github",
+          "repoUrl": "https://github.com/example/app",
+          "branch": "main",
+          "dockerfilePath": "docker/Dockerfile",
+          "skipInitialDeploy": true
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/p1/config:apply",
+        "response": {
+          "revision": 8,
+          "services": [
+            {
+              "id": "s1",
+              "status": "none"
+            }
+          ],
+          "addons": [],
+          "sideEffectFailures": []
+        },
+        "body": {
+          "services": [
+            {
+              "id": "s1",
+              "dockerfilePath": "docker/Dockerfile"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/apps/s1/redeploy",
+        "response": {
+          "id": "b2",
+          "status": "pending"
+        }
+      }
+    ],
+    "expectRequests": 3
+  },
+  {
     "name": "services.upload",
     "ts": {
       "path": "services.upload",
@@ -1194,9 +1272,47 @@
             "storageSize": "2048Mi"
           }
         }
+      },
+      {
+        "method": "POST",
+        "path": "/api/projects/p1/config:apply",
+        "response": {
+          "revision": 8,
+          "services": [],
+          "addons": [],
+          "sideEffectFailures": []
+        },
+        "body": {
+          "addons": [
+            {
+              "id": "a1",
+              "limits": {
+                "vcpu": 2,
+                "memoryMb": 512
+              }
+            }
+          ]
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/p1/addons",
+        "response": [
+          {
+            "id": "a1",
+            "name": "db",
+            "type": "mongo",
+            "status": "running",
+            "config": {
+              "version": "8",
+              "vcpu": 2,
+              "memoryMb": 512
+            }
+          }
+        ]
       }
     ],
-    "expectRequests": 1
+    "expectRequests": 3
   },
   {
     "name": "addons.resize",
@@ -1352,7 +1468,10 @@
       {
         "method": "GET",
         "path": "/api/projects/p1/addons/a1/logs",
-        "response": []
+        "response": {
+          "ok": true
+        },
+        "stream": "data: {\"line\":\"ready to accept connections\"}\n\n"
       }
     ],
     "expectRequests": 1
@@ -2772,16 +2891,25 @@
     "name": "billing.summary",
     "ts": {
       "path": "billing.summary",
-      "args": []
+      "args": [
+        {
+          "workspaceId": "w1",
+          "range": "7d"
+        }
+      ]
     },
     "py": {
       "path": "billing.summary",
-      "args": []
+      "args": [],
+      "kwargs": {
+        "workspace_id": "w1",
+        "range": "7d"
+      }
     },
     "requests": [
       {
         "method": "GET",
-        "path": "/api/billing/summary",
+        "path": "/api/billing/summary?workspaceId=w1&range=7d",
         "response": {
           "items": []
         }
@@ -2793,16 +2921,23 @@
     "name": "billing.live",
     "ts": {
       "path": "billing.live",
-      "args": []
+      "args": [
+        {
+          "workspaceId": "w1"
+        }
+      ]
     },
     "py": {
       "path": "billing.live",
-      "args": []
+      "args": [],
+      "kwargs": {
+        "workspace_id": "w1"
+      }
     },
     "requests": [
       {
         "method": "GET",
-        "path": "/api/billing/live",
+        "path": "/api/billing/live?workspaceId=w1",
         "response": {
           "items": []
         }

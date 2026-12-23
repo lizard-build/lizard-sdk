@@ -45,6 +45,20 @@ def test_no_pid_event_without_on_pid(monkeypatch):
     assert "pidEvent" not in sent[0]
 
 
+def test_exec_stream_without_exit_event_fails(monkeypatch):
+    fake_stream(monkeypatch, sse('data: {"stream":"stdout","line":"partial"}'), [])
+    with pytest.raises(LizardError, match="without exit status") as exc:
+        Sandbox("s", **CONFIG).process.exec_("echo a", on_stdout=lambda _l: None)
+    assert exc.value.code == "EXEC_STREAM_INCOMPLETE"
+
+
+def test_exec_stream_reports_truncated(monkeypatch):
+    fake_stream(monkeypatch, sse('data: {"stream":"stdout","line":"a"}',
+                                 'event: exit\ndata: {"exitCode":0,"truncated":true}'), [])
+    r = Sandbox("s", **CONFIG).process.exec_("yes", on_stdout=lambda _l: None)
+    assert (r.stdout, r.exit_code, r.truncated) == ("a", 0, True)
+
+
 def test_get_host_keeps_the_access_token(monkeypatch):
     answer = {"hostname": "s-3000.sandbox.eu.onlizard.com", "url": "https://s-3000.sandbox.eu.onlizard.com/?lizard_token=tok",
               "port": 3000, "accessToken": "tok"}
@@ -246,6 +260,19 @@ def test_run_code_through_exec(monkeypatch):
 def test_run_code_fails_loudly_without_python(monkeypatch):
     fake_stream(monkeypatch, sse('data: {"stream":"stderr","line":"sh: python3: not found"}', 'event: exit\ndata: {"exitCode":127}'), [])
     with pytest.raises(LizardError, match="python3"):
+        CodeSandbox("c1", **CONFIG).run_code("1")
+
+
+def test_run_code_cut_off_at_the_exec_limit_fails(monkeypatch):
+    fake_stream(monkeypatch, sse(line({"type": "stdout", "data": "x" * 100}),
+                                 'event: exit\ndata: {"exitCode":0,"truncated":true}'), [])
+    with pytest.raises(LizardError, match="512 KiB"):
+        CodeSandbox("c1", **CONFIG).run_code("print('x' * 10**7)")
+
+
+def test_run_code_without_done_event_fails(monkeypatch):
+    fake_stream(monkeypatch, sse(line({"type": "stdout", "data": "hi\n"}), 'event: exit\ndata: {"exitCode":0}'), [])
+    with pytest.raises(LizardError, match="before the run finished"):
         CodeSandbox("c1", **CONFIG).run_code("1")
 
 

@@ -158,14 +158,27 @@ export class ServicesAPI {
       dockerfilePath: opts.dockerfilePath,
       context: opts.rootDirectory,
       envVars: opts.envVars,
-      skipInitialDeploy: opts.skipInitialDeploy,
+      // The create route does not store dockerfilePath, so a service that names one is
+      // created without deploying, given its Dockerfile through config:apply, then deployed.
+      skipInitialDeploy: opts.dockerfilePath === undefined ? opts.skipInitialDeploy : true,
       cpuLimit: opts.cpuLimit,
       memoryLimit: opts.memoryLimit,
       containerPort: opts.port ?? opts.containerPort,
       region: opts.region,
     }
     const svc = await this.client.post<Service & { buildId?: string }>(`/api/projects/${encodeURIComponent(opts.projectId)}/apps`, body)
-    const handle = new DeployHandle(this.client, svc.id, svc.buildId)
+    let buildId = svc.buildId
+    if (opts.dockerfilePath !== undefined) {
+      const applied = await this.client.applyConfig<{ services?: Array<{ id: string; status?: string }> }>(opts.projectId, {
+        services: [{ id: svc.id, dockerfilePath: opts.dockerfilePath }],
+      })
+      // config:apply redeploys a running service itself; anything else is deployed here.
+      const running = applied?.services?.find(s => s.id === svc.id)?.status === 'running'
+      if (!opts.skipInitialDeploy && !running) {
+        buildId = (await this.client.post<{ id: string }>(`/api/apps/${encodeURIComponent(svc.id)}/redeploy`, {})).id
+      }
+    }
+    const handle = new DeployHandle(this.client, svc.id, buildId)
     if (opts.waitForDeploy) await handle.wait()
     return handle
   }

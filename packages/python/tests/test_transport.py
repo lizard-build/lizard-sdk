@@ -146,3 +146,44 @@ def test_code_sandbox_uses_interpreter_template(monkeypatch, template):
     assert calls[0]["template"] == (template or "interpreter")
     assert isinstance(sandbox, CodeSandbox)
     assert sandbox.sandbox_id == "code-1"
+
+
+def test_addon_fields_come_from_config_and_volume():
+    from lizard.platform.addons import AddonsAPI
+    listing = [{"id": "a1", "name": "PostgreSQL", "type": "postgres", "status": "running",
+                "config": {"version": "16", "vcpu": 2, "memoryMb": 4096},
+                "volume": {"id": "v1", "name": "vol", "sizeMb": 2560, "status": "attached"}}]
+    [addon] = AddonsAPI(client_for(lambda _: httpx.Response(200, json=listing))).list(project_id="p1")
+    assert (addon.project_id, addon.version, addon.cpu_millis, addon.memory_mi, addon.storage_mi) == ("p1", "16", 2000, 4096, 2560)
+
+
+def test_addon_create_applies_cpu_and_memory():
+    from lizard.platform.addons import AddonsAPI
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, json.loads(request.content) if request.content else None))
+        if request.url.path.endswith("/config:apply"):
+            return httpx.Response(200, json={"revision": 2, "services": [], "addons": [], "sideEffectFailures": []})
+        if request.method == "POST":
+            return httpx.Response(200, json={"id": "a1", "name": "Redis", "type": "redis", "status": "running"})
+        return httpx.Response(200, json=[{"id": "a1", "name": "Redis", "type": "redis", "status": "running",
+                                          "config": {"vcpu": 2, "memoryMb": 1024}}])
+
+    addon = AddonsAPI(client_for(handler)).create(project_id="p1", type="redis", cpu_millis=2000, memory_mi=1024)
+    assert [(m, p) for m, p, _ in seen] == [("POST", "/api/projects/p1/addons"), ("POST", "/api/projects/p1/config:apply"),
+                                            ("GET", "/api/projects/p1/addons")]
+    assert seen[1][2] == {"addons": [{"id": "a1", "limits": {"vcpu": 2, "memoryMb": 1024}}]}
+    assert (addon.cpu_millis, addon.memory_mi) == (2000, 1024)
+
+
+def test_addon_create_rejects_fractional_cpu_before_creating():
+    from lizard.platform.addons import AddonsAPI
+    with pytest.raises(ValueError):
+        AddonsAPI(client_for(lambda _: pytest.fail("no request expected"))).create(project_id="p1", type="redis", cpu_millis=1500)
+
+
+def test_addon_logs_is_a_stream():
+    from lizard.platform.addons import AddonsAPI
+    logs = AddonsAPI(client_for(lambda _: httpx.Response(200, text="data: one\n\ndata: two\n\n"))).logs("p1", "a1")
+    assert [e["data"] for e in logs] == ["one", "two"]

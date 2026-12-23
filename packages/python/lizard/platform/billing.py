@@ -411,13 +411,20 @@ class BillingAPI:
             next_cursor=body.get("nextCursor"),
         )
 
-    def summary(self) -> Any:
-        """Cost summary for the current billing period, broken down by resource."""
-        return self._client.get("/api/billing/summary")
+    def summary(self, *, workspace_id: str, range: str | None = None) -> Any:
+        """Usage and cost of a workspace, broken down by project and resource.
 
-    def live(self) -> Any:
-        """Live (not-yet-invoiced) usage accumulating right now."""
-        return self._client.get("/api/billing/live")
+        Any member of the workspace may read it. ``range`` is one of ``period`` (the
+        current billing period), ``1h``, ``6h``, ``24h``, ``7d``, ``14d``, ``30d`` or
+        ``90d``; the server's default when omitted.
+        """
+        from .client import query
+        return self._client.get(query("/api/billing/summary", workspaceId=workspace_id, range=range))
+
+    def live(self, *, workspace_id: str) -> Any:
+        """Live (not-yet-invoiced) usage of a workspace accumulating right now. Owner only (403 for members)."""
+        from .client import query
+        return self._client.get(query("/api/billing/live", workspaceId=workspace_id))
 
     def payment_methods(self):
         """Saved cards. Cards are added in Checkout or on the Billing page."""
