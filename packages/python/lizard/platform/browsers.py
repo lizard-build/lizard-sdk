@@ -88,16 +88,18 @@ def _follow(first: str | None, fetch: Callable[[str | None], tuple[list, str | N
         cursor = nxt
 
 
-def _proxy_change(*, rotate: bool = False, country: str | None = None, direct: bool = False, proxy: str | None = None) -> dict:
+def _proxy_change(*, rotate: bool = False, country: str | None = None, city: str | None = None, direct: bool = False, proxy: str | None = None) -> dict:
     asked = [k for k, v in (("rotate", rotate), ("country", country), ("direct", direct), ("proxy", proxy)) if v not in (None, False)]
     if len(asked) != 1:
-        raise ValueError("set_proxy takes exactly one of rotate=True, country=..., direct=True, proxy=...")
+        raise ValueError("set_proxy takes exactly one of rotate=True, country=... (with city=...), direct=True, proxy=...")
+    if city is not None and country is None:
+        raise ValueError("city needs its country too")
     if rotate:
         return {"rotate": True}
     if direct:
         return {"mode": "direct"}
     if country is not None:
-        return {"country": country}
+        return {"country": country, **({"city": city} if city is not None else {})}
     return {"proxy": proxy}
 
 
@@ -110,12 +112,14 @@ class BrowserProxy:
     country: str | None = None
     #: The proxy's display name (never its password), or None.
     proxy: str | None = None
+    #: The city its residential proxy is in, or None.
+    city: str | None = None
     #: The IP address the internet sees, checked while it runs; None when it could not be checked.
     exit_ip: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict) -> "BrowserProxy":
-        return cls(mode=d.get("mode", ""), country=d.get("country"), proxy=d.get("proxy"), exit_ip=d.get("exitIp"))
+        return cls(mode=d.get("mode", ""), country=d.get("country"), city=d.get("city"), proxy=d.get("proxy"), exit_ip=d.get("exitIp"))
 
 
 @dataclass
@@ -211,6 +215,13 @@ class Browser:
     duration_seconds: int | None = None
     #: USD so far at ``price_per_hour`` (proxy traffic not included).
     browser_cost: float | None = None
+    #: The city its residential proxy is in, or None.
+    city: str | None = None
+    #: Bytes sent and received through the residential proxy, read once a minute and at the stop.
+    #: None from an older server.
+    proxy_bytes: int | None = None
+    #: USD so far for ``proxy_bytes``.
+    proxy_cost: float | None = None
     #: Why it failed, when ``status`` is ``failed``.
     error: str | None = None
     # Not a dataclass field: the client (and its API key) stays out of repr(), ==, asdict().
@@ -241,6 +252,9 @@ class Browser:
             metadata=dict(d.get("metadata") or {}),
             duration_seconds=d.get("durationSeconds"),
             browser_cost=d.get("browserCost"),
+            city=d.get("city"),
+            proxy_bytes=d.get("proxyBytes"),
+            proxy_cost=d.get("proxyCost"),
             error=d.get("error"),
         )
         browser._api = api  # type: ignore[misc]
@@ -255,16 +269,18 @@ class Browser:
         """How it goes out now: mode, proxy, country and the exit IP (checked live, can take a few seconds)."""
         return self._need_api().get_proxy(self.id)
 
-    def set_proxy(self, *, rotate: bool = False, country: str | None = None, direct: bool = False, proxy: str | None = None) -> "Browser":
-        """Change the proxy while it runs: exactly one of ``rotate=True``, ``country="de"``,
-        ``direct=True``, ``proxy="http://user:pass@host:port"``. Updates this object and returns it."""
-        fresh = self._need_api().set_proxy(self.id, rotate=rotate, country=country, direct=direct, proxy=proxy)
+    def set_proxy(
+        self, *, rotate: bool = False, country: str | None = None, city: str | None = None, direct: bool = False, proxy: str | None = None,
+    ) -> "Browser":
+        """Change the proxy while it runs: exactly one of ``rotate=True``, ``country="de"`` (with
+        ``city="Berlin"`` for one city), ``direct=True``, ``proxy="http://user:pass@host:port"``. Updates this object and returns it."""
+        fresh = self._need_api().set_proxy(self.id, rotate=rotate, country=country, city=city, direct=direct, proxy=proxy)
         for f in self.__dataclass_fields__:
             setattr(self, f, getattr(fresh, f))
         return self
 
     def rotate_proxy(self) -> "Browser":
-        """A new residential IP in the same country (a new sticky session). Updates this object."""
+        """A new residential IP in the same country, and city if it has one. Updates this object."""
         return self.set_proxy(rotate=True)
 
     def downloads(self) -> list[BrowserDownload]:
@@ -311,6 +327,8 @@ class BrowserCountries:
     proxy_price_per_gb: float | None = None
     #: False when residential proxies are not available right now.
     proxies_available: bool = False
+    #: Whether ``city`` can be used right now.
+    cities_available: bool = False
 
     @classmethod
     def _from_dict(cls, d: dict) -> "BrowserCountries":
@@ -318,6 +336,7 @@ class BrowserCountries:
             countries=[BrowserCountry(code=c["code"], name=c.get("name", c["code"])) for c in d.get("countries") or []],
             proxy_price_per_gb=d.get("proxyPricePerGb"),
             proxies_available=bool(d.get("proxiesAvailable")),
+            cities_available=bool(d.get("citiesAvailable")),
         )
 
 
@@ -334,6 +353,9 @@ class BrowserProfile:
     last_used_at: str | None = None
     #: The id of the running browser using this profile, or None.
     in_use_by: str | None = None
+    #: Where its browsers go out from when ``create()`` names no place, or None.
+    country: str | None = None
+    city: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict) -> "BrowserProfile":
@@ -345,6 +367,8 @@ class BrowserProfile:
             created_at=d.get("createdAt"),
             last_used_at=d.get("lastUsedAt"),
             in_use_by=d.get("inUseBy"),
+            country=d.get("country"),
+            city=d.get("city"),
         )
 
 
@@ -384,14 +408,21 @@ class BrowserProfilesAPI:
         """Every profile, page after page: ``for p in lizard.browsers.profiles.iterate(query="shop"):``."""
         return _follow(cursor, lambda c: self.list_page(project_id=project_id, query=query, limit=limit, cursor=c))
 
-    def create(self, *, name: str | None = None, project_id: str | None = None) -> BrowserProfile:
-        """Create a profile. No name: a random one such as ``calm-otter``."""
+    def create(
+        self, *, name: str | None = None, project_id: str | None = None, country: str | None = None, city: str | None = None,
+    ) -> BrowserProfile:
+        """Create a profile. No name: a random one such as ``calm-otter``. ``country`` and ``city``:
+        where its browsers go out from when ``browsers.create()`` names no place."""
         project_id = project_id if project_id is not None else self._default_project_id()
         body: dict[str, Any] = {}
         if name is not None:
             body["name"] = name
         if project_id is not None:
             body["projectId"] = project_id
+        if country is not None:
+            body["country"] = country
+        if city is not None:
+            body["city"] = city
         return BrowserProfile._from_dict(self._client.post("/api/browser-profiles", body))
 
     def get(self, ref: str) -> BrowserProfile:
@@ -435,6 +466,7 @@ class BrowsersAPI:
         *,
         project_id: str | None = None,
         country: str | None = _UNSET,
+        city: str | None = None,
         proxy: str | None = None,
         profile: str | None = None,
         size: BrowserSize | None = None,
@@ -452,6 +484,8 @@ class BrowsersAPI:
         :param country: Two-letter country code: browse through a residential proxy there.
             ``None`` = no proxy, also when the profile has a country. Left out, the profile's
             country is used, if it has one.
+        :param city: A city of ``country``, by its name in ``cities(country)``: the residential
+            proxy is in that city.
         :param proxy: Your own proxy, e.g. ``http://user:pass@host:port``. Stored encrypted;
             shown without its password.
         :param profile: A profile id (``bprof_...``) or name, or ``"new"`` for a new profile
@@ -471,13 +505,14 @@ class BrowsersAPI:
 
         Errors carry the server's ``code``: ``PROFILE_IN_USE`` (409), ``PROFILE_NOT_FOUND``
         (404), ``PROFILE_NAME_TAKEN`` (409), ``BROWSER_START_FAILED`` (502),
-        ``PROXY_NOT_CONFIGURED`` (503), ``INVALID_IDEMPOTENCY_KEY`` (400),
+        ``PROXY_NOT_CONFIGURED`` (503), ``CITY_NOT_FOUND`` (400), ``CITY_BUSY`` and
+        ``CITIES_NOT_AVAILABLE`` (503), ``INVALID_IDEMPOTENCY_KEY`` (400),
         ``IDEMPOTENCY_IN_PROGRESS`` (409: the first launch with this key is still starting).
         """
         project_id = project_id if project_id is not None else self._default_project_id()
         body: dict[str, Any] = {}
         for key, value in (
-            ("projectId", project_id), ("proxy", proxy), ("profile", profile),
+            ("projectId", project_id), ("city", city), ("proxy", proxy), ("profile", profile),
             ("size", size), ("timeoutMinutes", timeout_minutes), ("solveCaptchas", solve_captchas),
             ("viewport", viewport), ("fixedViewport", fixed_viewport), ("allowResizing", allow_resizing),
             ("metadata", dict(metadata) if metadata is not None else None),
@@ -543,20 +578,21 @@ class BrowsersAPI:
         return BrowserProxy._from_dict(self._client.get(f"/api/browsers/{segment(browser_id)}/proxy"))
 
     def set_proxy(
-        self, browser_id: str, *, rotate: bool = False, country: str | None = None, direct: bool = False, proxy: str | None = None,
+        self, browser_id: str, *, rotate: bool = False, country: str | None = None, city: str | None = None,
+        direct: bool = False, proxy: str | None = None,
     ) -> Browser:
         """Change a running browser's proxy: exactly one of ``rotate=True`` (a new residential IP,
-        same country), ``country="de"``, ``direct=True`` (no proxy), ``proxy="http://user:pass@host:port"``.
+        same place), ``country="de"`` (with ``city="Berlin"`` for one city), ``direct=True`` (no proxy), ``proxy="http://user:pass@host:port"``.
         Returns the browser as it is now. Open connections keep their route.
 
         Errors: ``BROWSER_NOT_RUNNING`` (409), ``NO_LIZARD_PROXY`` (409, rotate without a country),
         ``PROXY_NOT_CONFIGURED`` (503).
         """
-        body = _proxy_change(rotate=rotate, country=country, direct=direct, proxy=proxy)
+        body = _proxy_change(rotate=rotate, country=country, city=city, direct=direct, proxy=proxy)
         return Browser._from_dict(self._client.patch(f"/api/browsers/{segment(browser_id)}/proxy", body), self)
 
     def rotate_proxy(self, browser_id: str) -> Browser:
-        """A new residential IP in the same country (a new sticky session)."""
+        """A new residential IP in the same country, and city if it has one."""
         return self.set_proxy(browser_id, rotate=True)
 
     def downloads(self, browser_id: str) -> list[BrowserDownload]:
@@ -591,3 +627,7 @@ class BrowsersAPI:
     def countries(self) -> BrowserCountries:
         """Countries residential proxies can browse from, and the proxy price."""
         return BrowserCountries._from_dict(self._client.get("/api/browsers/countries"))
+
+    def cities(self, country: str) -> list[str]:
+        """The cities of a country (``de``) a residential proxy can be in, by name."""
+        return (self._client.get(query("/api/browsers/cities", country=country)) or {}).get("cities") or []

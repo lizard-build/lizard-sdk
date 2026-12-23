@@ -189,6 +189,8 @@ describe('lizard.browsers: labels, pages, proxy, files, limits', () => {
     await b.rotateProxy()
     expect(calls[3].body).toEqual({ rotate: true })
     await expect(lizard.browsers.setProxy('brw_1', { rotate: true, country: 'de' } as any)).rejects.toThrow(/exactly one/)
+    await expect(lizard.browsers.setProxy('brw_1', { city: 'Berlin' } as any)).rejects.toThrow(/exactly one/)
+    await expect(lizard.browsers.setProxy('brw_1', { rotate: true, city: 'Berlin' } as any)).rejects.toThrow(/exactly one/)
     expect(calls).toHaveLength(4)
   })
 

@@ -5971,6 +5971,191 @@
     ]
   },
   {
+    "name": "browsers.setProxy:city",
+    "ts": {
+      "path": "browsers.setProxy",
+      "args": [
+        "brw_1",
+        {
+          "country": "de",
+          "city": "Berlin"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.set_proxy",
+      "args": [
+        "brw_1"
+      ],
+      "kwargs": {
+        "country": "de",
+        "city": "Berlin"
+      }
+    },
+    "requests": [
+      {
+        "method": "PATCH",
+        "path": "/api/browsers/brw_1/proxy",
+        "response": {
+          "id": "brw_1",
+          "status": "running",
+          "region": "us-east-1",
+          "size": "medium",
+          "country": "us",
+          "proxy": null,
+          "profileId": null,
+          "profileName": null,
+          "solveCaptchas": true,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          },
+          "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+          "liveUrl": "https://browsers.test.invalid/live?token=t",
+          "desktopUrl": "https://browsers.test.invalid/vnc?token=t",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "stoppedAt": null,
+          "expiresAt": null,
+          "pricePerHour": 0.05,
+          "metadata": {
+            "job": "crawl-42"
+          },
+          "durationSeconds": 60,
+          "browserCost": 0.0008
+        },
+        "body": {
+          "country": "de",
+          "city": "Berlin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.create:city",
+    "ts": {
+      "path": "browsers.create",
+      "args": [
+        {
+          "country": "de",
+          "city": "Berlin"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.create",
+      "args": [],
+      "kwargs": {
+        "country": "de",
+        "city": "Berlin"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browsers",
+        "response": {
+          "id": "brw_1",
+          "status": "running",
+          "region": "us-east-1",
+          "size": "medium",
+          "country": "us",
+          "proxy": null,
+          "profileId": "bprof_1",
+          "profileName": "calm-otter",
+          "solveCaptchas": true,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          },
+          "cdpUrl": "wss://browsers.test.invalid/cdp?token=t",
+          "liveUrl": "https://browsers.test.invalid/live?token=t",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "stoppedAt": null,
+          "expiresAt": "2026-12-21T01:00:00Z",
+          "pricePerHour": 0.05
+        },
+        "body": {
+          "country": "de",
+          "city": "Berlin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.profiles.create:location",
+    "ts": {
+      "path": "browsers.profiles.create",
+      "args": [
+        {
+          "name": "linkedin",
+          "projectId": "p1",
+          "country": "de",
+          "city": "Berlin"
+        }
+      ]
+    },
+    "py": {
+      "path": "browsers.profiles.create",
+      "args": [],
+      "kwargs": {
+        "name": "linkedin",
+        "project_id": "p1",
+        "country": "de",
+        "city": "Berlin"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/browser-profiles",
+        "response": {
+          "id": "bprof_1",
+          "name": "linkedin",
+          "projectId": "p1",
+          "region": "us-east-1",
+          "createdAt": "2026-12-21T00:00:00Z",
+          "lastUsedAt": null,
+          "inUseBy": null
+        },
+        "body": {
+          "name": "linkedin",
+          "projectId": "p1",
+          "country": "de",
+          "city": "Berlin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "browsers.cities",
+    "ts": {
+      "path": "browsers.cities",
+      "args": [
+        "de"
+      ]
+    },
+    "py": {
+      "path": "browsers.cities",
+      "args": [
+        "de"
+      ]
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/browsers/cities?country=de",
+        "response": {
+          "country": "de",
+          "cities": [
+            "Berlin",
+            "Munich"
+          ],
+          "citiesAvailable": true
+        }
+      }
+    ]
+  },
+  {
     "name": "browsers.rotateProxy",
     "ts": {
       "path": "browsers.rotateProxy",

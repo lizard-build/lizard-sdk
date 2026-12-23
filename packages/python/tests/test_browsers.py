@@ -146,7 +146,8 @@ def test_countries(server):
 
 
 DESK = "https://browsers.test.invalid/vnc?token=desk-token-789"
-FULL = {**BROWSER, "desktopUrl": DESK, "metadata": {"job": "crawl-42"}, "durationSeconds": 125, "browserCost": 0.0017}
+FULL = {**BROWSER, "desktopUrl": DESK, "metadata": {"job": "crawl-42"}, "durationSeconds": 125, "browserCost": 0.0017,
+        "city": "Berlin", "proxyBytes": 1073741824, "proxyCost": 3}
 
 
 def test_create_sends_metadata_and_idempotency_key(server):
@@ -158,6 +159,7 @@ def test_create_sends_metadata_and_idempotency_key(server):
     assert call.headers["X-API-Key"] == "liz_secret_key"
     assert b.desktop_url == DESK and b.metadata == {"job": "crawl-42"}
     assert b.duration_seconds == 125 and b.browser_cost == 0.0017
+    assert b.city == "Berlin" and b.proxy_bytes == 1073741824 and b.proxy_cost == 3
     assert "desk-token-789" not in repr(b)
 
 
@@ -212,6 +214,8 @@ def test_proxy_get_set_rotate(server):
     assert body(server["calls"][4]) == {"mode": "direct"}
     with pytest.raises(ValueError, match="exactly one"):
         lizard.browsers.set_proxy("brw_1", rotate=True, country="de")
+    with pytest.raises(ValueError):
+        lizard.browsers.set_proxy("brw_1", rotate=True, city="Berlin")
     with pytest.raises(ValueError):
         lizard.browsers.set_proxy("brw_1")
     assert len(server["calls"]) == 5
