@@ -172,6 +172,7 @@ export class CodeSandbox extends Sandbox {
     let part = ''
     let fatal: string | undefined
     let sawEvent = false
+    let sawDone = false
     const stderr: string[] = []
     const result = await this.process.exec(['python3', '-c', RUNNER_SOURCE, encoded], {
       timeoutMs: timeoutMs + RUNNER_OVERHEAD_MS,
@@ -191,6 +192,7 @@ export class CodeSandbox extends Sandbox {
           return
         }
         sawEvent = true
+        if (ev.type === 'done') sawDone = true
         if (ev.type === 'fatal') fatal = ev.message as string
         else onEvent(ev)
       },
@@ -200,6 +202,14 @@ export class CodeSandbox extends Sandbox {
     if (result.exitCode !== 0 || !sawEvent) {
       const detail = stderr.slice(-20).join('\n').trim() || `exit code ${result.exitCode}`
       throw new LizardError(`Code runner failed (python3 is required in the sandbox): ${detail}`)
+    }
+    // A run always ends with a `done` event. Without it the output is partial: past the
+    // exec output limit the platform stops sending lines, so later results, errors and
+    // `done` are lost.
+    if (args.action === 'run' && !sawDone) {
+      throw new LizardError(result.truncated
+        ? 'Code output exceeded the 512 KiB exec output limit; the run\'s remaining output and result were lost'
+        : 'Code runner ended before the run finished')
     }
   }
 

@@ -1,5 +1,14 @@
 import { ConnectionConfig } from '../config'
-import { handleApiError } from '../errors'
+import { handleApiError, LizardError } from '../errors'
+
+/** The platform's own exec timeout when the request names none. */
+const SERVER_EXEC_TIMEOUT_MS = 150_000
+/**
+ * Extra time the client waits beyond the command's timeout. The platform answers when
+ * the command ends or hits its timeout, so aborting at exactly that moment raced its
+ * answer (and the keepalives it sends every 10s keep a long command's connection busy).
+ */
+const EXEC_TIMEOUT_SLACK_MS = 15_000
 
 /** A process this sandbox is currently running (one started through `exec`). */
 export interface ProcessInfo {
@@ -111,7 +120,7 @@ export class Process {
         // The pid event is opt-in: older CLIs print any unknown data line as output.
         pidEvent: opts?.onPid ? true : undefined,
       }),
-      signal: AbortSignal.timeout(opts?.timeoutMs ?? 60_000),
+      signal: AbortSignal.timeout((opts?.timeoutMs ?? SERVER_EXEC_TIMEOUT_MS) + EXEC_TIMEOUT_SLACK_MS),
     })
 
     if (!res.ok) await handleApiError(res)
@@ -179,11 +188,12 @@ export class Process {
     let buf = ''
     let stdout = ''
     let stderr = ''
-    let exitCode = 0
+    let exitCode: number | undefined
+    let truncated = false
 
     const handle = (raw: string) => {
       if (!raw.startsWith('data:')) return
-      let ev: { stream?: string; line?: string; exitCode?: number; pid?: number }
+      let ev: { stream?: string; line?: string; exitCode?: number; pid?: number; truncated?: boolean }
       try {
         ev = JSON.parse(raw.slice(5).trim())
       } catch {
@@ -200,6 +210,7 @@ export class Process {
       }
       if (ev.pid !== undefined) opts.onPid?.(ev.pid)
       if (ev.exitCode !== undefined) exitCode = ev.exitCode
+      if (ev.truncated) truncated = true
     }
 
     for (;;) {
@@ -214,6 +225,13 @@ export class Process {
     }
     if (buf) handle(buf)
 
-    return { stdout: stdout.trimEnd(), stderr: stderr.trimEnd(), exitCode }
+    // The platform always ends the stream with the exit event; a stream that ends
+    // without one did not finish, and reporting exit code 0 would claim it succeeded.
+    if (exitCode === undefined) {
+      const err = new LizardError('Exec stream ended without exit status')
+      err.code = 'EXEC_STREAM_INCOMPLETE'
+      throw err
+    }
+    return { stdout: stdout.trimEnd(), stderr: stderr.trimEnd(), exitCode, ...(truncated ? { truncated } : {}) }
   }
 }

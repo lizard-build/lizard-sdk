@@ -1,6 +1,6 @@
 {
-  "cliVersion": "4.0.77",
-  "cliCommit": "53c2076a97abaf28edbcb6b277d07a58bcef6599",
+  "cliVersion": "4.0.153",
+  "cliCommit": "93016f4",
   "commands": [
     {
       "command": "add",
@@ -1033,11 +1033,6 @@
       "sdk": "sandbox.fork"
     },
     {
-      "command": "sandbox snapshot-scope",
-      "mode": "native",
-      "sdk": "Sandbox.setSnapshotScope"
-    },
-    {
       "command": "sandbox snapshots",
       "mode": "native",
       "sdk": "Sandbox.snapshots; Sandbox.mySnapshots (--mine)"
@@ -1326,6 +1321,238 @@
       "command": "sandbox vnc",
       "mode": "cli-adapter",
       "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "billing tier",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn",
+      "mode": "namespace",
+      "sdk": "command group"
+    },
+    {
+      "command": "fn deploy",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn env",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn invoke",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn logs",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn ls",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "fn rm",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "gha",
+      "mode": "namespace",
+      "sdk": "command group"
+    },
+    {
+      "command": "gha capacity",
+      "mode": "native",
+      "sdk": "githubActions.capacity"
+    },
+    {
+      "command": "gha connect",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "gha jobs",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "gha migrate",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "gha project",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox cpu",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox proxy",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox idle-timeout",
+      "mode": "native",
+      "sdk": "sandbox.setIdleTimeout"
+    },
+    {
+      "command": "sandbox environments",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-create",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-show",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-set",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-unset",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-rename",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-rm",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox environment-instructions",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "sandbox schedule",
+      "mode": "native",
+      "sdk": "sandbox.schedule"
+    },
+    {
+      "command": "sandbox schedules",
+      "mode": "native",
+      "sdk": "sandbox.schedules; Sandbox.listSchedules"
+    },
+    {
+      "command": "sandbox schedule-show",
+      "mode": "native",
+      "sdk": "Sandbox.getSchedule"
+    },
+    {
+      "command": "sandbox schedule-set",
+      "mode": "native",
+      "sdk": "Sandbox.updateSchedule"
+    },
+    {
+      "command": "sandbox schedule-run",
+      "mode": "native",
+      "sdk": "Sandbox.runSchedule"
+    },
+    {
+      "command": "sandbox schedule-runs",
+      "mode": "native",
+      "sdk": "Sandbox.scheduleRuns"
+    },
+    {
+      "command": "sandbox unschedule",
+      "mode": "native",
+      "sdk": "Sandbox.deleteSchedule"
+    },
+    {
+      "command": "sandbox snapshot-update",
+      "mode": "native",
+      "sdk": "Sandbox.setSnapshotAccountWide"
+    },
+    {
+      "command": "shared-volume",
+      "mode": "namespace",
+      "sdk": "command group"
+    },
+    {
+      "command": "shared-volume create",
+      "mode": "native",
+      "sdk": "SharedVolume.create"
+    },
+    {
+      "command": "shared-volume list",
+      "mode": "native",
+      "sdk": "SharedVolume.list"
+    },
+    {
+      "command": "shared-volume show",
+      "mode": "native",
+      "sdk": "SharedVolume.get"
+    },
+    {
+      "command": "shared-volume attach",
+      "mode": "native",
+      "sdk": "SharedVolume.attach"
+    },
+    {
+      "command": "shared-volume detach",
+      "mode": "native",
+      "sdk": "SharedVolume.detach"
+    },
+    {
+      "command": "shared-volume rm",
+      "mode": "native",
+      "sdk": "SharedVolume.delete"
+    },
+    {
+      "command": "support",
+      "mode": "namespace",
+      "sdk": "command group"
+    },
+    {
+      "command": "support list",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "support open",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "support reply",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    },
+    {
+      "command": "support show",
+      "mode": "cli-adapter",
+      "sdk": "LizardCLI.run"
+    }
+  ],
+  "legacyCommands": [
+    {
+      "command": "sandbox snapshot-scope",
+      "mode": "native",
+      "sdk": "Sandbox.setSnapshotScope"
     }
   ]
 }

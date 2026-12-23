@@ -75,6 +75,46 @@ describe('optional CLI adapter', () => {
   })
 })
 
+describe('addons', () => {
+  it('fills in projectId and version, which the addon list does not return', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
+      { id: 'a1', name: 'PostgreSQL', type: 'postgres', status: 'running', instanceName: 'postgres', config: { version: '16', vcpu: 2, memoryMb: 4096 }, volume: { id: 'v1', name: 'vol', sizeMb: 2560, status: 'attached' } },
+    ]))))
+    const [addon] = await new Lizard(opts).addons.list({ projectId: 'p1' })
+    expect(addon).toMatchObject({ id: 'a1', projectId: 'p1', version: '16', instanceName: 'postgres', config: { vcpu: 2 }, volume: { sizeMb: 2560 } })
+  })
+
+  it('create applies CPU and memory after creating, since the create route ignores them', async () => {
+    const calls: Array<{ url: string; body: unknown }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined })
+      if (url.endsWith('/config:apply')) return new Response('{"revision":2,"services":[],"addons":[],"sideEffectFailures":[]}')
+      if (init.method === 'POST') return new Response('{"id":"a1","name":"Redis","type":"redis","status":"running"}')
+      return new Response('[{"id":"a1","name":"Redis","type":"redis","status":"running","config":{"memoryMb":1024}}]')
+    }))
+    const addon = await new Lizard(opts).addons.create({ projectId: 'p1', type: 'redis', memoryMb: 1024 })
+    expect(calls.map(c => c.url.replace(opts.apiUrl, ''))).toEqual(['/api/projects/p1/addons', '/api/projects/p1/config:apply', '/api/projects/p1/addons'])
+    expect(calls[1].body).toEqual({ addons: [{ id: 'a1', limits: { memoryMb: 1024 } }] })
+    expect(addon).toMatchObject({ projectId: 'p1', config: { memoryMb: 1024 } })
+  })
+
+  it('create without CPU or memory makes one request', async () => {
+    const fetch = vi.fn(async () => new Response('{"id":"a1","name":"Redis","type":"redis","status":"running","config":{"version":"7"}}'))
+    vi.stubGlobal('fetch', fetch)
+    expect(await new Lizard(opts).addons.create({ projectId: 'p1', type: 'redis' })).toMatchObject({ projectId: 'p1', version: '7' })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('logs is a stream that can be aborted', async () => {
+    const cancel = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(chunks('data: one\n\ndata: two\n\n', cancel))))
+    const seen: string[] = []
+    for await (const ev of new Lizard(opts).addons.logs('p1', 'a1')) { seen.push(ev.data); break }
+    expect(seen).toEqual(['one'])
+    expect(cancel).toHaveBeenCalled()
+  })
+})
+
 describe('deploy completion', () => {
   it('fails a new build even if the old service is still running', async () => {
     const fetch = vi.fn(async () => new Response('{"status":"failed"}'))

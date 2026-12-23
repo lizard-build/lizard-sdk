@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Iterator, Literal
 from ..config import path_segment as _q
 
 if TYPE_CHECKING:
@@ -23,18 +23,23 @@ class Addon:
     cpu_millis: int | None = None
 
     @classmethod
-    def _from_dict(cls, d: dict) -> "Addon":
+    def _from_dict(cls, d: dict, project_id: str = "") -> "Addon":
+        # The addon list has no projectId, version or sizes at the top level: the version,
+        # vCPUs and memory are in ``config`` and the disk size in ``volume``.
+        config = d.get("config") if isinstance(d.get("config"), dict) else {}
+        volume = d.get("volume") if isinstance(d.get("volume"), dict) else {}
+        vcpu = config.get("vcpu")
         return cls(
             id=d["id"],
             name=d["name"],
             type=d.get("type", ""),
-            project_id=d.get("projectId", ""),
+            project_id=d.get("projectId") or project_id,
             status=d.get("status", "none"),
             region=d.get("region"),
-            version=d.get("version"),
-            storage_mi=d.get("storageMi"),
-            memory_mi=d.get("memoryMi"),
-            cpu_millis=d.get("cpuMillis"),
+            version=d.get("version") or config.get("version"),
+            storage_mi=d.get("storageMi") or volume.get("sizeMb"),
+            memory_mi=d.get("memoryMi") or config.get("memoryMb"),
+            cpu_millis=d.get("cpuMillis") or (round(vcpu * 1000) if isinstance(vcpu, (int, float)) else None),
         )
 
 
@@ -44,7 +49,7 @@ class AddonsAPI:
 
     def list(self, *, project_id: str) -> list[Addon]:
         """List all addons in a project."""
-        return [Addon._from_dict(a) for a in self._client.get(f"/api/projects/{_q(project_id)}/addons")]
+        return [Addon._from_dict(a, project_id) for a in self._client.get(f"/api/projects/{_q(project_id)}/addons")]
 
     def get(self, project_id: str, addon_id: str) -> Addon:
         """Get an addon by project + addon ID."""
@@ -67,6 +72,8 @@ class AddonsAPI:
         region: str | None = None,
     ) -> Addon:
         """Create an addon (database, cache, or object storage)."""
+        if cpu_millis is not None and cpu_millis % 1000:
+            raise ValueError("Addon CPU must be a whole number of vCPUs")
         config = {k: v for k, v in {"version": version,
             "storageSize": f"{storage_mi}Mi" if storage_mi is not None else None,
             "memoryLimit": f"{memory_mi}Mi" if memory_mi is not None else None,
@@ -74,7 +81,12 @@ class AddonsAPI:
         body = {"type": "mongo" if type == "mongodb" else type, "config": config}
         if name is not None: body["name"] = name
         if region is not None: body["region"] = region
-        return Addon._from_dict(self._client.post(f"/api/projects/{_q(project_id)}/addons", body))
+        addon = Addon._from_dict(self._client.post(f"/api/projects/{_q(project_id)}/addons", body), project_id)
+        # The create route provisions with the type's default CPU and memory whatever
+        # config says, so they are applied afterwards, as resize() does.
+        if cpu_millis is not None or memory_mi is not None:
+            return self.resize(project_id, addon.id, cpu_millis=cpu_millis, memory_mi=memory_mi)
+        return addon
 
     def delete(self, project_id: str, addon_id: str) -> None:
         """Delete an addon."""
@@ -131,5 +143,9 @@ class AddonsAPI:
     def secrets(self, project_id: str, addon_id: str):
         return self._client.get(f"/api/projects/{_q(project_id)}/addons/{_q(addon_id)}/secrets")
 
-    def logs(self, project_id: str, addon_id: str):
-        return self._client.get(f"/api/projects/{_q(project_id)}/addons/{_q(addon_id)}/logs")
+    def logs(self, project_id: str, addon_id: str) -> Iterator[dict]:
+        """Stream an addon's logs as server-sent events (``{"event", "data", "id"}``).
+
+        The stream does not end on its own: stop iterating to close it.
+        """
+        return self._client.events(f"/api/projects/{_q(project_id)}/addons/{_q(addon_id)}/logs")

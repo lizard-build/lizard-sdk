@@ -43,6 +43,35 @@ describe('exec onPid', () => {
   })
 })
 
+describe('exec completion', () => {
+  it('fails a stream that ends without the exit event instead of reporting exit code 0', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse(['data: {"stream":"stdout","line":"partial"}'])))
+    const err = await new Sandbox({ sandboxId: 's', ...opts }).process.exec('echo a', { onStdout: () => {} }).catch(e => e)
+    expect(err).toBeInstanceOf(LizardError)
+    expect(err.code).toBe('EXEC_STREAM_INCOMPLETE')
+  })
+
+  it('reports the exit event\'s truncated flag on a streaming exec', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse([
+      'data: {"stream":"stdout","line":"a"}',
+      'event: exit\ndata: {"exitCode":0,"truncated":true}',
+    ])))
+    const r = await new Sandbox({ sandboxId: 's', ...opts }).process.exec('yes', { onStdout: () => {} })
+    expect(r).toEqual({ stdout: 'a', stderr: '', exitCode: 0, truncated: true })
+  })
+
+  it('waits past the platform\'s exec timeout (150s by default) before aborting', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{"stdout":"","stderr":"","exitCode":0}')))
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const sb = new Sandbox({ sandboxId: 's', ...opts })
+      await sb.process.exec('sleep 100')
+      await sb.process.exec('sleep 1', { timeoutMs: 5_000 })
+      expect(timeout.mock.calls.map(c => c[0])).toEqual([165_000, 20_000])
+    } finally { timeout.mockRestore() }
+  })
+})
+
 describe('ports', () => {
   it('getHost keeps the access token; exposePort returns it', async () => {
     const answer = { hostname: 's-3000.sandbox.eu.onlizard.com', url: 'https://s-3000.sandbox.eu.onlizard.com/?lizard_token=tok', port: 3000, accessToken: 'tok' }
@@ -195,6 +224,24 @@ describe('CodeSandbox', () => {
       'event: exit\ndata: {"exitCode":127}',
     ])))
     await expect(new CodeSandbox({ sandboxId: 'c1', ...opts }).runCode('1')).rejects.toBeInstanceOf(LizardError)
+  })
+
+  it('fails a run whose output was cut off at the exec limit instead of returning part of it', async () => {
+    const line = (o: unknown) => `data: ${JSON.stringify({ stream: 'stdout', line: JSON.stringify(o) })}`
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse([
+      line({ type: 'stdout', data: 'x'.repeat(100) }),
+      'event: exit\ndata: {"exitCode":0,"truncated":true}',
+    ])))
+    await expect(new CodeSandbox({ sandboxId: 'c1', ...opts }).runCode('print("x" * 10**7)')).rejects.toThrow('512 KiB')
+  })
+
+  it('fails a run that ended without its done event', async () => {
+    const line = (o: unknown) => `data: ${JSON.stringify({ stream: 'stdout', line: JSON.stringify(o) })}`
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse([
+      line({ type: 'stdout', data: 'hi\n' }),
+      'event: exit\ndata: {"exitCode":0}',
+    ])))
+    await expect(new CodeSandbox({ sandboxId: 'c1', ...opts }).runCode('1')).rejects.toThrow('before the run finished')
   })
 
   it('keeps the runner identical to the Python SDK copy', () => {
