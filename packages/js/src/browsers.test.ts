@@ -70,6 +70,39 @@ describe('lizard.browsers', () => {
     expect(calls[2].body).toEqual({ projectId: 'p_abc' })
   })
 
+  it("looks a profile name up in the client's project, or the one given; an id needs none", async () => {
+    const prof = { id: 'bprof_1', name: 'shop' }
+    const calls = stub([{ body: [{ id: 'p_abc', name: 'My Project', slug: 'my-project' }] }, { body: prof }])
+    const { profiles } = new Lizard({ ...opts, apiUrl: 'https://browsers-names.invalid', project: 'my-project' }).browsers
+    await profiles.get('shop')
+    await profiles.rename('shop', 'shop-2')
+    await profiles.delete('shop')
+    await profiles.get('shop', { projectId: 'p2' })
+    await profiles.get('bprof_1')
+    expect(calls.slice(1).map(c => `${c.method} ${c.url.split('.invalid')[1]}`)).toEqual([
+      'GET /api/browser-profiles/shop?projectId=p_abc', 'PATCH /api/browser-profiles/shop?projectId=p_abc',
+      'DELETE /api/browser-profiles/shop?projectId=p_abc', 'GET /api/browser-profiles/shop?projectId=p2', 'GET /api/browser-profiles/bprof_1',
+    ])
+  })
+
+  it('finds a profile whose name has a slash by its id; none is a NotFoundError', async () => {
+    const calls = stub([{ body: { profiles: [{ id: 'bprof_7', name: 'team/shop' }], nextCursor: null } }, { body: { id: 'bprof_7', name: 'team/shop' } }, { body: { profiles: [], nextCursor: null } }])
+    const { profiles } = new Lizard(opts).browsers
+    await profiles.get('Team/shop')
+    expect(calls.map(c => c.url)).toEqual(['https://test.invalid/api/browser-profiles?query=Team%2Fshop', 'https://test.invalid/api/browser-profiles/bprof_7'])
+    const err = await profiles.delete('no/such').catch(e => e)
+    expect(err).toBeInstanceOf(NotFoundError)
+    expect([err.status, err.code, calls.length]).toEqual([404, 'PROFILE_NOT_FOUND', 3])
+  })
+
+  it("changes a profile's place; null means none", async () => {
+    const calls = stub([{ body: { id: 'bprof_1', name: 'shop', country: 'de', city: 'Berlin', lastLocation: { mode: 'direct', country: null, city: null } } }])
+    const { profiles } = new Lizard(opts).browsers
+    expect((await profiles.update('bprof_1', { country: 'de', city: 'Berlin' })).lastLocation?.mode).toBe('direct')
+    await profiles.update('bprof_1', { country: null })
+    expect(calls.map(c => c.body)).toEqual([{ country: 'de', city: 'Berlin' }, { country: null }])
+  })
+
   it('maps server error codes to SDK errors, with the server text only', async () => {
     stub([{ status: 409, body: { code: 'PROFILE_IN_USE', error: 'Profile calm-otter is in use' } }])
     const err = await new Lizard(opts).browsers.create({ profile: 'calm-otter' }).catch(e => e)

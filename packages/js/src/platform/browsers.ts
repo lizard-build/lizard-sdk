@@ -1,3 +1,4 @@
+import { NotFoundError } from '../errors'
 import { type PlatformClient, query, segment } from './client'
 
 /** small | medium | large. Medium is the default. */
@@ -9,7 +10,7 @@ export interface BrowserViewport { width: number; height: number }
 export interface BrowserInfo {
   /** `brw_...` */
   id: string
-  /** `starting`, `running`, `stopping`, `stopped` or `failed`. */
+  /** `starting`, `running`, `paused` (its sandbox was paused), `stopped` or `failed` (see `error`). */
   status: string
   region: string
   size: BrowserSize
@@ -76,10 +77,11 @@ export interface CreateBrowserOpts {
   profile?: string
   /** `small`, `medium` (default) or `large`. */
   size?: BrowserSize
-  /** Stop the browser after this many minutes (default 60; 0 = no limit). */
+  /** Stop the browser after this many minutes (default 60, at most 10080; 0 = no limit). */
   timeoutMinutes?: number
-  /** Solve CAPTCHAs automatically (default true). */
+  /** Solve reCAPTCHA v2 and Cloudflare Turnstile automatically (default true). */
   solveCaptchas?: boolean
+  /** 640-3840 by 480-2160 pixels (default 1920 by 1080). */
   viewport?: BrowserViewport
   /** Pages always render at the viewport size, whatever size your code asks for (default true). */
   fixedViewport?: boolean
@@ -89,7 +91,8 @@ export interface CreateBrowserOpts {
   metadata?: Record<string, string>
   /**
    * Retry-safe launch: the same key (1-128 characters) within 24 h answers the browser the
-   * first request made, never a second one. Sent as the `Idempotency-Key` header.
+   * first request made, never a second one, also when that browser has stopped since (check
+   * `status`). Sent as the `Idempotency-Key` header.
    */
   idempotencyKey?: string
 }
@@ -152,7 +155,10 @@ export interface BrowserDownload {
 }
 
 export interface BrowserUpload {
-  /** Where the file is inside the browser's machine: pass it to a file input (`setInputFiles`). */
+  /**
+   * Where the file is inside the browser's machine. Puppeteer's `uploadFile(path)` and CDP's
+   * `DOM.setFileInputFiles` take it; Playwright's `setInputFiles` reads files of your own machine instead.
+   */
   path: string
   /** The name it got there (made safe: letters, digits, `._-+()@` and spaces). */
   name: string
@@ -198,6 +204,30 @@ export interface BrowserProfile {
   /** Where its browsers go out from when `create()` names no place, or null. Missing from older servers. */
   country?: string | null
   city?: string | null
+  /** Where the newest browser that used it went out from; null for one no browser has used. Missing from older servers. */
+  lastLocation?: BrowserProfileLocation | null
+}
+
+/** Where a profile's last browser went out from: a residential proxy (`country`), your own proxy (`custom`) or `direct`. */
+export interface BrowserProfileLocation {
+  mode: 'country' | 'custom' | 'direct'
+  country: string | null
+  city: string | null
+}
+
+/** What to change of a profile; anything left out stays as it is. */
+export interface UpdateBrowserProfileOpts {
+  name?: string
+  /** Where its browsers go out from when `create()` names no place; `null` = nowhere in particular. A new country without a `city` clears the city. */
+  country?: string | null
+  /** A city of `country`: pass both. */
+  city?: string | null
+}
+
+/** Which project a profile *name* is looked up in. Ids (`bprof_...`) need none. */
+export interface BrowserProfileRefOpts {
+  /** Defaults to the client's `project`, if set, else the account's default project. */
+  projectId?: string
 }
 
 export interface CreateBrowserProfileOpts {
@@ -299,7 +329,7 @@ export class Browser implements BrowserInfo {
     return this.api.downloads(this.id)
   }
 
-  /** A downloaded file's bytes (up to 15 MB), by its name in `downloads()`. */
+  /** A downloaded file's bytes, by its name in `downloads()`. */
   download(name: string): Promise<Uint8Array> {
     return this.api.download(this.id, name)
   }
@@ -398,18 +428,38 @@ export class BrowserProfilesAPI {
   }
 
   /** A profile by id (`bprof_...`) or name. */
-  get(ref: string): Promise<BrowserProfile> {
-    return this.client.get(`/api/browser-profiles/${segment(ref)}`)
+  async get(ref: string, opts: BrowserProfileRefOpts = {}): Promise<BrowserProfile> {
+    return this.client.get(await this.path(ref, opts))
   }
 
   /** Rename a profile (by id or name). */
-  rename(ref: string, name: string): Promise<BrowserProfile> {
-    return this.client.patch(`/api/browser-profiles/${segment(ref)}`, { name })
+  rename(ref: string, name: string, opts: BrowserProfileRefOpts = {}): Promise<BrowserProfile> {
+    return this.update(ref, { name }, opts)
+  }
+
+  /** Change a profile's name, or where its browsers go out from (`country`, `city`; `country: null` = no place). */
+  async update(ref: string, changes: UpdateBrowserProfileOpts, opts: BrowserProfileRefOpts = {}): Promise<BrowserProfile> {
+    return this.client.patch(await this.path(ref, opts), changes)
   }
 
   /** Delete a profile (by id or name) and everything saved in it. */
-  async delete(ref: string): Promise<void> {
-    await this.client.delete(`/api/browser-profiles/${segment(ref)}`)
+  async delete(ref: string, opts: BrowserProfileRefOpts = {}): Promise<void> {
+    await this.client.delete(await this.path(ref, opts))
+  }
+
+  /** Names are per project: a name is looked up in the project `create()` would put it in. */
+  private async path(ref: string, opts: BrowserProfileRefOpts): Promise<string> {
+    if (ref.startsWith('bprof_')) return `/api/browser-profiles/${segment(ref)}`
+    const projectId = opts.projectId ?? await this.defaultProjectId()
+    if (!/[\\/]/.test(ref)) return query(`/api/browser-profiles/${segment(ref)}`, { projectId })
+    // The API's address cannot carry a slash inside a name: find its id.
+    for await (const p of this.iterate({ projectId, query: ref })) {
+      if (p.name.toLowerCase() === ref.toLowerCase()) return `/api/browser-profiles/${segment(p.id)}`
+    }
+    const err = new NotFoundError('Profile not found')
+    err.status = 404
+    err.code = 'PROFILE_NOT_FOUND'
+    throw err
   }
 }
 
@@ -446,6 +496,7 @@ export class BrowsersAPI {
    *
    * Errors carry the server's `code`: `PROFILE_IN_USE` (409), `PROFILE_NOT_FOUND` (404),
    * `PROFILE_NAME_TAKEN` (409), `BROWSER_START_FAILED` (502), `PROXY_NOT_CONFIGURED` (503),
+   * `PROXY_NOT_WORKING` (400: nothing answers through your proxy), `COUNTRY_NOT_AVAILABLE` (503),
    * `CITY_NOT_FOUND` (400), `CITY_BUSY` and `CITIES_NOT_AVAILABLE` (503), `INVALID_IDEMPOTENCY_KEY` (400), `IDEMPOTENCY_IN_PROGRESS` (409: the first launch with this key
    * is still starting; retry shortly).
    */
@@ -516,14 +567,15 @@ export class BrowsersAPI {
     return r?.files ?? []
   }
 
-  /** A downloaded file's bytes (up to 15 MB). `DOWNLOAD_NOT_FOUND` (404) when there is none by that name. */
+  /** A downloaded file's bytes. `DOWNLOAD_NOT_FOUND` (404) when there is none by that name. */
   download(id: string, name: string): Promise<Uint8Array> {
     return this.client.bytes(`/api/browsers/${segment(id)}/downloads/${segment(name)}`)
   }
 
   /**
-   * Put a file (up to 25 MB) into a running browser's ~/Uploads. Answers its `path` there, for a
-   * file input: `page.setInputFiles('input[type=file]', upload.path)`. A string is sent as UTF-8.
+   * Put a file (up to 25 MB) into a running browser's ~/Uploads. Answers its `path` there, for
+   * Puppeteer's `uploadFile(path)` or CDP's `DOM.setFileInputFiles`. A string is sent as UTF-8.
+   * Playwright needs no upload: `page.setInputFiles('input[type=file]', 'local.pdf')` sends a file of your machine.
    */
   async upload(id: string, name: string, data: Uint8Array | ArrayBuffer | string): Promise<BrowserUpload> {
     const { b64, size } = toBase64(data)

@@ -46,6 +46,30 @@ with lizard.browsers.create(country="us", profile="new") as browser, sync_playwr
     print(page.title())
 ```
 
+The Python SDK's calls block. In `asyncio` code, run them in a thread:
+
+```python
+import asyncio
+
+from lizard import Lizard
+from playwright.async_api import async_playwright
+
+lizard = Lizard(project="my-project")
+
+async def main():
+    browser = await asyncio.to_thread(lizard.browsers.create, country="us")
+    try:
+        async with async_playwright() as p:
+            chrome = await p.chromium.connect_over_cdp(browser.cdp_url)
+            page = chrome.contexts[0].pages[0]
+            await page.goto("https://example.com")
+            print(await page.title())
+    finally:
+        await asyncio.to_thread(browser.stop)
+
+asyncio.run(main())
+```
+
 New browsers and profiles go to the client's `project` when one is set; pass `projectId` (Python: `project_id`) to choose another.
 
 `cdpUrl`, `liveUrl` and `desktopUrl` (Python: `cdp_url`, `live_url`, `desktop_url`) carry access tokens: anyone with one can control or watch the browser. Do not log them or put them in error reports. `liveUrl` is a page that shows the browser live; `desktopUrl` is the whole desktop it runs on. The SDK leaves all three out when a browser is printed (`console.log` in Node, `repr()` in Python).
@@ -59,16 +83,28 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 | `proxy` | `proxy` | Your own proxy URL, such as `http://user:pass@host:port`. The browser reports it without the password. |
 | `profile` | `profile` | The id (`bprof_...`) or name of a profile that exists, or `'new'` for a new profile with a random name such as `calm-otter`. |
 | `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB) or `'large'` (8 vCPU, 16 GB, 80 GB). |
-| `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes. Default 60; `0` means no limit. |
-| `solveCaptchas` | `solve_captchas` | Solve CAPTCHAs automatically. Default on. |
-| `viewport` | `viewport` | `{ width, height }` in pixels. |
+| `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes, up to 10080 (7 days). Default 60; `0` means no limit. |
+| `solveCaptchas` | `solve_captchas` | Solve reCAPTCHA v2 and Cloudflare Turnstile automatically. Default on. See [CAPTCHAs](#captchas). |
+| `viewport` | `viewport` | `{ width, height }` in pixels: 640 to 3840 by 480 to 2160. Default 1920 by 1080. |
 | `fixedViewport` | `fixed_viewport` | Pages always render at the viewport size, whatever size your code asks for. Default on. |
 | `allowResizing` | `allow_resizing` | Your code may resize the browser window over CDP. Default off. Sites can notice a resized window. |
 | `metadata` | `metadata` | Labels to find the browser by later, such as `{ job: 'crawl-42' }`: up to 10 keys, each key up to 64 characters and each value up to 256. |
-| `idempotencyKey` | `idempotency_key` | Makes a launch safe to retry: a second request with the same key within 24 hours returns the browser the first one started instead of starting another. 1 to 128 characters, sent as the `Idempotency-Key` header. |
+| `idempotencyKey` | `idempotency_key` | Makes a launch safe to retry: a second request with the same key within 24 hours returns the browser the first one started instead of starting another, also when that browser has stopped since (its `cdpUrl` is null then). 1 to 128 characters, sent as the `Idempotency-Key` header. |
 | `projectId` | `project_id` | The project the browser belongs to. |
 
 Each browser reports `pricePerHour` (Python: `price_per_hour`), how long it has run in `durationSeconds` (`duration_seconds`), and what that has cost so far in `browserCost` (`browser_cost`, USD, proxy traffic not included). The `metadata` it was started with comes back too.
+
+## CAPTCHAs
+
+With `solveCaptchas` on, a browser solves the reCAPTCHA v2 and Cloudflare Turnstile widgets of the pages it opens. A widget that lets the browser through by itself is left alone; an invisible reCAPTCHA is solved only when its pictures appear. The answer goes where the page expects it: into the form's hidden field and to the widget's callback. A solve takes from a few seconds to a minute and a half. hCaptcha is not solved: open `liveUrl` and solve it by hand. reCAPTCHA v3 has nothing to solve; it scores the visit.
+
+The page's `<html>` element says how it goes: `data-lizard-captcha` is `solving`, `solved` or `failed`, and `data-lizard-captcha-error` says why it failed. Wait for it before you submit a form:
+
+```ts
+await page.waitForSelector('html[data-lizard-captcha="solved"], html[data-lizard-captcha="failed"]', { state: 'attached', timeout: 180_000 })
+```
+
+A widget that passed by itself sets nothing, so on pages where that can happen wait for the form's own field (`[name="g-recaptcha-response"]`, `[name="cf-turnstile-response"]`) to have a value instead.
 
 ## Proxy traffic
 
@@ -111,7 +147,7 @@ browser = lizard.browsers.create(country="de", city="Berlin")
 
 ### Find browsers
 
-`list()` returns one page, running browsers first and then the newest. `status` is `'running'`, `'stopped'` or `'all'` (the default). `metadata` keeps the browsers whose labels match all of the filters: a value matches that value, and `true` (Python: `None` or `True`) matches any browser that has the key. `limit` sets the page size, from 1 to 100 (default 50).
+`list()` returns one page, running browsers first and then the newest, from every project you can reach; pass `projectId` (Python: `project_id`) for one project. `status` is `'running'`, `'stopped'` or `'all'` (the default). `metadata` keeps the browsers whose labels match all of the filters: a value matches that value, and `true` (Python: `None` or `True`) matches any browser that has the key. `limit` sets the page size, from 1 to 100 (default 50).
 
 `listPage()` (Python: `list_page()`) also returns the cursor of the next page, or null on the last page. `iterate()` follows the cursors for you:
 
@@ -164,15 +200,21 @@ print(browser.get_proxy().exit_ip)
 
 ## Downloads and uploads
 
-Files the browser downloads are saved on its machine. `downloads()` lists the finished ones, newest first, with `name`, `size` (bytes) and `modifiedAt` (`modified_at`). `download(name)` returns a file's bytes, up to 15 MB.
+Files the browser downloads are saved on its machine. `downloads()` lists the finished ones, newest first, with `name`, `size` (bytes) and `modifiedAt` (`modified_at`). `download(name)` returns a file's bytes. When two downloads have the same name, the plain name is the newest and the older one becomes `report (1).pdf`.
 
-`upload(name, data)` puts a file of up to 25 MB into the browser's `~/Uploads` folder and returns its `path` there, for a file input. `data` is bytes, or text that is sent as UTF-8. The file name is made safe: letters, digits, `._-+()@` and spaces are kept, anything else becomes `_`. The answer's `name` is the name the file got.
+Playwright's `download.path()` and `download.saveAs()` look for the file on your own machine and fail with `ENOENT`, because the file is on the browser's. Wait for the `download` event and `await download.failure()`, then get the file with `browser.download(download.suggestedFilename())`.
+
+`upload(name, data)` puts a file of up to 25 MB into the browser's `~/Uploads` folder and returns its `path` there. Puppeteer's `uploadFile(path)` and CDP's `DOM.setFileInputFiles` take that path. Playwright does not need it: `setInputFiles` sends a file from your own machine (up to 50 MB), and refuses a path that exists only in the browser. `data` is bytes, or text that is sent as UTF-8. The file name is made safe: letters and digits of any language, `._-+()@` and spaces are kept, anything else becomes `_`. The answer's `name` is the name the file got.
 
 ```ts
 import { readFile, writeFile } from 'node:fs/promises'
 
+// Playwright
+await page.setInputFiles('input[type=file]', 'invoice.pdf')
+
+// Puppeteer
 const { path } = await browser.upload('invoice.pdf', await readFile('invoice.pdf'))
-await page.setInputFiles('input[type=file]', path)
+await (await page.$('input[type=file]')).uploadFile(path)
 
 for (const f of await browser.downloads()) await writeFile(f.name, await browser.download(f.name))
 ```
@@ -180,8 +222,7 @@ for (const f of await browser.downloads()) await writeFile(f.name, await browser
 ```python
 from pathlib import Path
 
-upload = browser.upload("invoice.pdf", Path("invoice.pdf").read_bytes())
-page.set_input_files("input[type=file]", upload.path)
+page.set_input_files("input[type=file]", "invoice.pdf")  # a file on your machine
 
 for f in browser.downloads():
     Path(f.name).write_bytes(browser.download(f.name))
@@ -198,9 +239,12 @@ TypeScript:
 ```ts
 const profile = await lizard.browsers.profiles.create({ name: 'linkedin' }) // no name: a random one
 const browser = await lizard.browsers.create({ profile: 'linkedin' })
+// ... use it, then stop it: a profile in use cannot be deleted
+await browser.stop()
 await lizard.browsers.profiles.list({ query: 'linked' }) // names containing "linked"
 for await (const p of lizard.browsers.profiles.iterate()) console.log(p.name)
 await lizard.browsers.profiles.get('linkedin')          // by id or name
+await lizard.browsers.profiles.update('linkedin', { country: 'us' }) // null: no country
 await lizard.browsers.profiles.rename('linkedin', 'linkedin-work')
 await lizard.browsers.profiles.delete('linkedin-work')
 ```
@@ -209,16 +253,18 @@ Python:
 
 ```python
 profile = lizard.browsers.profiles.create(name="linkedin")  # no name: a random one
-browser = lizard.browsers.create(profile="linkedin")
+with lizard.browsers.create(profile="linkedin") as browser:
+    ...  # use it; a profile in use cannot be deleted
 lizard.browsers.profiles.list(query="linked")              # names containing "linked"
 for p in lizard.browsers.profiles.iterate():
     print(p.name)
 lizard.browsers.profiles.get("linkedin")                   # by id or name
+lizard.browsers.profiles.update("linkedin", country="us")   # None: no country
 lizard.browsers.profiles.rename("linkedin", "linkedin-work")
 lizard.browsers.profiles.delete("linkedin-work")
 ```
 
-Pass `country` (and `city`) to `profiles.create()` and its browsers go out from there whenever `browsers.create()` names no place. A profile reports `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null. `profiles.list()` returns one page of profiles, newest first; it takes `query` (part of the name, any case), `limit` and `cursor`. `profiles.listPage()` (Python: `list_page()`) also returns the next cursor, and `profiles.iterate()` follows every page.
+Pass `country` (and `city`) to `profiles.create()` and its browsers go out from there whenever `browsers.create()` names no place; `profiles.update()` changes that later. Names are per project: a name is looked up in the client's `project`, else in the account's default project, and `projectId` (Python: `project_id`) names another. An id works from any project. A profile reports `lastLocation` (`last_location`), where its last browser went out from, and `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null. `profiles.list()` returns one page of profiles, newest first, from every project you can reach unless you pass `projectId`; it takes `query` (part of the name, any case), `limit` and `cursor`. `profiles.listPage()` (Python: `list_page()`) also returns the next cursor, and `profiles.iterate()` follows every page.
 
 ## Errors
 
@@ -226,15 +272,24 @@ Errors carry the server's `code` and message, and nothing else:
 
 | Code | HTTP | Error class | When |
 | --- | --- | --- | --- |
-| `PROFILE_IN_USE` | 409 | `ConflictError` | Another running browser uses the profile. Stop it first. |
+| `PROFILE_IN_USE` | 409 | `ConflictError` | A running browser uses the profile, so it cannot be used again or deleted. Stop that browser first. |
 | `PROFILE_NOT_FOUND` | 404 | `NotFoundError` | No profile with that id or name. |
 | `PROFILE_NAME_TAKEN` | 409 | `ConflictError` | A profile with that name already exists. |
-| `BROWSER_START_FAILED` | 502 | `LizardError` | Chrome did not start. Try again. |
+| `INVALID_NAME` | 400 | `LizardError` | A profile cannot be called `new` or start with `bprof_`. |
+| `INVALID_REQUEST` | 400 | `LizardError` | An option has a wrong value; the message says which. |
+| `SANDBOX_LIMIT_REACHED` | 429 | `LimitExceededError` | The account runs as many sandboxes as it may. Stop one first. |
+| `BROWSER_START_FAILED` | 502 | `LizardError` | Chrome did not start, twice in a row. Try again in a minute. |
+| `BROWSER_STOPPED` | 409 | `ConflictError` | The browser was stopped while it was starting. |
+| `PROFILE_STORAGE_GONE` | 409 | `ConflictError` | The profile's storage was deleted. Delete the profile and make a new one. |
 | `PROXY_NOT_CONFIGURED` | 503 | `LizardError` | Residential proxies are not available right now. |
+| `PROXY_NOT_WORKING` | 400 | `LizardError` | Nothing answers through your own proxy. Check its address and password. |
+| `INVALID_PROXY` | 400 | `LizardError` | The proxy is not an `http://`, `https://` or `socks5://` URL. |
+| `COUNTRY_NOT_AVAILABLE` | 503 | `LizardError` | There is no residential proxy in that country right now. |
 | `CITY_NOT_FOUND` | 400 | `LizardError` | No residential proxies in a city with that name. `cities()` lists them. |
 | `CITY_BUSY` | 503 | `LizardError` | No address is free in that city right now. Try again, or pick another city. |
 | `CITIES_NOT_AVAILABLE` | 503 | `LizardError` | Cities cannot be used right now. Pass only the country. |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | `ConflictError` | The first launch with this `idempotencyKey` is still starting. Retry shortly. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | `ConflictError` | This key already launched a browser with other options. Use a new key. |
 | `INVALID_IDEMPOTENCY_KEY` | 400 | `LizardError` | The key is empty or longer than 128 characters. |
 | `BROWSER_NOT_RUNNING` | 409 | `ConflictError` | A proxy change, download or upload on a browser that is not running. |
 | `NO_LIZARD_PROXY` | 409 | `ConflictError` | `rotate` on a browser without a residential proxy country. Pass a country instead. |
