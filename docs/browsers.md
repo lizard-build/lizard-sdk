@@ -6,7 +6,7 @@ Not every account has Lizard Browsers yet. Until yours does, every browser call 
 
 ## Start, use and stop a browser
 
-`create()` returns once Chrome is running, usually in 10 to 20 seconds. The SDK waits up to 150 seconds for it. Connect to `cdpUrl` (Python: `cdp_url`) and stop the browser when you are done. Stopping saves the profile first, which can take about 10 seconds.
+`create()` returns once Chrome is running, usually in 2 to 15 seconds. The SDK waits up to 150 seconds for it. Connect to `cdpUrl` (Python: `cdp_url`) and stop the browser when you are done. Stopping saves the profile first, which can take about 10 seconds.
 
 TypeScript:
 
@@ -148,7 +148,7 @@ Browsers are sandboxes, so they count toward the account's limit on running sand
 | `setProxy({ mode: 'direct' })` | `set_proxy(direct=True)` | No proxy. |
 | `setProxy({ proxy: 'http://user:pass@host:port' })` | `set_proxy(proxy="http://user:pass@host:port")` | Your own proxy. |
 
-The browser's language and time zone match the country it goes out from and follow each change, in open pages too. A change to another country takes about 10 seconds. A Playwright context with its own `locale` or `timezoneId` keeps them.
+The browser's language and time zone match the country it goes out from and follow each change, in open pages too. A change to another country takes a second or two. A Playwright context with its own `locale` or `timezoneId` keeps them.
 
 Connections that are already open keep their route; new ones use the new proxy. On a `Browser` object the methods update the object. On `lizard.browsers` they take the browser id first and return the browser as it is after the change.
 

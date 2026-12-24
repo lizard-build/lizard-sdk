@@ -214,7 +214,7 @@ export interface CreateBrowserProfileOpts {
 /** What stopping a browser answers. */
 export interface BrowserStopResult { id: string; status: 'stopped' }
 
-/** A browser start answers only once Chrome is running (10-20 s), so it gets a longer timeout. */
+/** A browser start answers only once Chrome is running (2-15 s), so it gets a longer timeout. */
 const CREATE_TIMEOUT_MS = 150_000
 const SECRET_FIELDS = ['cdpUrl', 'liveUrl', 'desktopUrl'] as const
 const INSPECT = Symbol.for('nodejs.util.inspect.custom')
@@ -442,7 +442,7 @@ export class BrowsersAPI {
   }
 
   /**
-   * Start a browser. Answers once Chrome is running (usually 10-20 s).
+   * Start a browser. Answers once Chrome is running (usually 2-15 s).
    *
    * Errors carry the server's `code`: `PROFILE_IN_USE` (409), `PROFILE_NOT_FOUND` (404),
    * `PROFILE_NAME_TAKEN` (409), `BROWSER_START_FAILED` (502), `PROXY_NOT_CONFIGURED` (503),

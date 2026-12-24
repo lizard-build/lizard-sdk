@@ -27,7 +27,7 @@ class _Unset:
 #: ``create(country=None)`` means no proxy, so "not given" needs a value of its own.
 _UNSET: Any = _Unset()
 
-#: A browser start answers only once Chrome is running (10-20 s), so it gets a longer timeout.
+#: A browser start answers only once Chrome is running (2-15 s), so it gets a longer timeout.
 _CREATE_TIMEOUT_S = 150
 
 #: Uploads are at most 25 MB.
@@ -478,7 +478,7 @@ class BrowsersAPI:
         metadata: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
     ) -> Browser:
-        """Start a browser. Returns once Chrome is running (usually 10-20 s).
+        """Start a browser. Returns once Chrome is running (usually 2-15 s).
 
         :param project_id: The project it belongs to. Defaults to the client's ``project``.
         :param country: Two-letter country code: browse through a residential proxy there.
