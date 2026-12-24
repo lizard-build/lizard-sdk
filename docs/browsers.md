@@ -64,6 +64,7 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 | `viewport` | `viewport` | `{ width, height }` in pixels. |
 | `fixedViewport` | `fixed_viewport` | Pages always render at the viewport size, whatever size your code asks for. Default on. |
 | `allowResizing` | `allow_resizing` | Your code may resize the browser window over CDP. Default off. Sites can notice a resized window. |
+| `environment` | `environment` | Start with one of the project's [environments](sandboxes.md#environments), by name or id: its variables, agent instructions and GitHub repositories. `'default'` is the project's own. Leave it out to start with none. Anyone with the browser's URLs can read them. |
 | `metadata` | `metadata` | Labels to find the browser by later, such as `{ job: 'crawl-42' }`: up to 10 keys, each key up to 64 characters and each value up to 256. |
 | `idempotencyKey` | `idempotency_key` | Makes a launch safe to retry: a second request with the same key within 24 hours returns the browser the first one started instead of starting another. 1 to 128 characters, sent as the `Idempotency-Key` header. |
 | `projectId` | `project_id` | The project the browser belongs to. |

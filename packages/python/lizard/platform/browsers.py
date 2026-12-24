@@ -475,6 +475,7 @@ class BrowsersAPI:
         viewport: dict | None = None,
         fixed_viewport: bool | None = None,
         allow_resizing: bool | None = None,
+        environment: str | None = None,
         metadata: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
     ) -> Browser:
@@ -498,6 +499,10 @@ class BrowsersAPI:
             asks for (default True).
         :param allow_resizing: Your code may resize the browser window over CDP (default False).
             Sites can notice a resized window.
+        :param environment: Start with one of the project's environments, by name or id: its
+            variables, agent instructions and GitHub repositories. ``"default"`` is the
+            project's own; left out, none. Anyone with the browser's ``cdp_url``, ``live_url``
+            or ``desktop_url`` can read them.
         :param metadata: Labels to find it by later (``list(metadata=...)``): up to 10 keys
             (key <= 64, value <= 256 characters).
         :param idempotency_key: Retry-safe launch: the same key (1-128 characters) within 24 h
@@ -515,7 +520,7 @@ class BrowsersAPI:
             ("projectId", project_id), ("city", city), ("proxy", proxy), ("profile", profile),
             ("size", size), ("timeoutMinutes", timeout_minutes), ("solveCaptchas", solve_captchas),
             ("viewport", viewport), ("fixedViewport", fixed_viewport), ("allowResizing", allow_resizing),
-            ("metadata", dict(metadata) if metadata is not None else None),
+            ("environment", environment), ("metadata", dict(metadata) if metadata is not None else None),
         ):
             if value is not None:
                 body[key] = value
