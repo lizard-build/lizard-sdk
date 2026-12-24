@@ -27,3 +27,9 @@ export { StorageAPI } from './storage'
 export { GitHubAPI } from './github'
 export { GitHubActionsAPI } from './github-actions'
 export type { RunnerCapacity, RunnerSizeCapacity, RunnerLimit } from './github-actions'
+export { BrowsersAPI, BrowserProfilesAPI, Browser } from './browsers'
+export type {
+  BrowserInfo, BrowserSize, BrowserViewport, CreateBrowserOpts, BrowserCountry, BrowserCountries,
+  BrowserProfile, CreateBrowserProfileOpts, BrowserStopResult, BrowserMetadataFilter, ListBrowsersOpts, BrowserPage,
+  ListBrowserProfilesOpts, BrowserProfilePage, BrowserProxyInfo, BrowserProxyChange, BrowserDownload, BrowserUpload, BrowserLimits,
+} from './browsers'

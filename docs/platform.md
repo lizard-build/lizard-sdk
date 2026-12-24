@@ -39,6 +39,7 @@ Both clients read `LIZARD_API_KEY`. To create sandboxes or use project-bound vol
 | `regions` | `regions` | Available regions |
 | `billing` | `billing` | The account's plan, Pro Checkout, promo codes, balance and transactions |
 | `volumes` | `volumes` | Persistent files for sandboxes in the client's project |
+| `browsers` | `browsers` | Lizard Browsers: cloud Chrome over CDP, with proxies, saved profiles and CAPTCHA solving ([browsers guide](browsers.md)) |
 | `git` | `git` | Lizard Git: repositories, issues, pull requests, reviews, CI runs, releases, webhooks, branch rules ([below](#lizard-git)) |
 
 `whoami()` returns the account identity visible to the credential. `platform` exposes the underlying HTTP client for endpoints without a dedicated method. See [CLI coverage](cli-parity.md#native-apis) for the method map.

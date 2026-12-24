@@ -115,6 +115,27 @@ with lizard.create("desktop") as sandbox:
 
 Treat `info.url` like a credential: anyone with it can see and control the desktop. Share `info.view_only_url` when someone only needs to watch. See the [desktop guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md#desktop-computer-use).
 
+## Browsers
+
+Lizard Browsers are Chrome browsers in the cloud that you drive over the Chrome DevTools Protocol, with a residential proxy in a chosen country or city (or your own proxy), saved profiles and CAPTCHA solving. Not every account has them yet; until yours does, the calls raise `NotFoundError`.
+
+```python
+from lizard import Lizard
+from playwright.sync_api import sync_playwright
+
+lizard = Lizard(project="my-project")
+
+# Returns once Chrome runs; leaving the block stops the browser and saves its profile.
+with lizard.browsers.create(country="us", profile="new") as browser, sync_playwright() as p:
+    chrome = p.chromium.connect_over_cdp(browser.cdp_url)
+    context = chrome.contexts[0]
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://example.com")
+    print(page.title(), browser.profile_name)
+```
+
+`profile="new"` makes a profile with a random name; pass that name (or a `bprof_...` id) later to come back with the same cookies and logins. `lizard.browsers.profiles` creates, lists, renames and deletes profiles. `cdp_url`, `live_url` and `desktop_url` carry access tokens: do not log them (`repr()` leaves them out). A running browser can also change its proxy (`rotate_proxy()`, `set_proxy()`), list and fetch its downloads and take uploads for file inputs. See the [browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md).
+
 ## Run Python
 
 Run Python with the `interpreter` template. Each process command starts a separate Python process, so Python variables do not survive between calls; use `CodeSandbox` when they should.
@@ -226,6 +247,7 @@ The SDK also manages apps, Managed Postgres, Managed Redis, Managed Object Stora
 - [Sandboxes quickstart](https://lizard.build/docs/sandboxes/quickstart/)
 - [Billing and trial terms](https://lizard.build/docs/platform/billing/)
 - [Sandbox reference](https://github.com/lizard-build/lizard-sdk/blob/main/docs/sandboxes.md)
+- [Browsers guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/browsers.md)
 - [Platform guide](https://github.com/lizard-build/lizard-sdk/blob/main/docs/platform.md)
 - [CLI coverage and migration](https://github.com/lizard-build/lizard-sdk/blob/main/docs/cli-parity.md)
 - [Changelog](https://github.com/lizard-build/lizard-sdk/blob/main/CHANGELOG.md)
