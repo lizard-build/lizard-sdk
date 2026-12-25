@@ -166,21 +166,21 @@ export interface SandboxOpts extends ConnectionOpts {
    */
   volumeName?: string
   /**
-   * A `liz_` API key to write into the sandbox, so `lizard` works inside it. The CLI is
-   * preinstalled in every template; this is what authenticates it.
+   * Any non-empty value asks the server to give the sandbox a key of its own, so `lizard`
+   * works inside it. The CLI is preinstalled in every template.
    *
-   * The key must belong to the caller — the server verifies that and silently skips the
-   * injection otherwise.
+   * The value itself is not checked or used, and it is never written into the sandbox: the
+   * request's own authentication proves you asked. The sandbox gets a fresh key, scoped to
+   * its project (to its workspace when it has no project), that is deleted with the sandbox.
    *
-   * SECURITY: anything running in the sandbox can read this key, and sandboxes run
-   * untrusted code. Pass a WORKSPACE-SCOPED key rather than a full-access one. Scopes are
-   * enforced end to end, so a scoped key that escapes is bounded to that one workspace.
+   * SECURITY: anything running in the sandbox can read that key, and sandboxes run
+   * untrusted code. It reaches only the sandbox's project, and only while the sandbox exists.
    *
    * @example
    * ```ts
    * const sandbox = await Sandbox.create('codex', {
    *   projectId: 'proj_123',
-   *   lizardToken: process.env.LIZARD_WORKSPACE_KEY, // scoped to one workspace
+   *   lizardToken: 'yes', // any value: the sandbox gets its own project-scoped key
    * })
    * await sandbox.process.exec('lizard volume list')
    * ```

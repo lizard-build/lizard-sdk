@@ -25,7 +25,7 @@ Lizard Sandboxes run as Firecracker microVMs, each with its own kernel. If a san
 | `metadata` | `metadata` | Your own string labels, returned by `getInfo()` / `get_info()` |
 | `region` | `region` | Region ID; default `us-east-1`, or the volume's or snapshot's region when you pass one |
 | `volumeName` / `volumeId` | `volume_name` / `volume_id` | Attach a persistent volume at `/workspace` |
-| `lizardToken` | `lizard_token` | Inject a Lizard key for tools inside the sandbox |
+| `lizardToken` | `lizard_token` | Any value gives the sandbox its own Lizard key, scoped to its project, for tools inside it |
 | `environment` | `environment` | Start with the variables of one of the project's named [environments](#environments) instead of its default ones |
 
 `Lizard({ project })` / `Lizard(project=...)` resolves the project for sandbox creation and volumes. Its `create()` passes that project to `Sandbox.create()`, so `lizard.create(template)` and `Sandbox.create(template, { project })` / `Sandbox.create(template, project=...)` send the same request; both are stable. `project` is optional for platform APIs. Use an exact project ID when names are ambiguous. Configuration comes from the environment or explicit options; the SDK does not load `.env` files itself.

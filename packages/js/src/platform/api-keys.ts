@@ -61,7 +61,7 @@ export interface CreateApiKeyOpts {
  * ```ts
  * const sandbox = await Sandbox.create('codex', {
  *   projectId: prj.id,
- *   lizardToken: key.key, // scoped — safe to expose to code in the sandbox
+ *   lizardToken: 'yes', // any value: the sandbox gets its own key, scoped to prj
  * })
  * await sandbox.process.exec('lizard volume list')
  * ```
