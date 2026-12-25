@@ -58,6 +58,13 @@ describe('lizard.browsers', () => {
     expect(calls[0].body).toEqual({ timeoutMinutes: 0, solveCaptchas: false })
   })
 
+  it('names an environment only when given one', async () => {
+    const calls = stub([{ status: 201, body: browser }, { status: 201, body: browser }])
+    await new Lizard(opts).browsers.create({ environment: 'staging' })
+    await new Lizard(opts).browsers.create({})
+    expect(calls.map(c => c.body)).toEqual([{ environment: 'staging' }, {}])
+  })
+
   it('sends the viewport switches, and a null country as "no proxy"', async () => {
     const calls = stub([{ status: 201, body: { ...browser, country: null, fixedViewport: false, allowResizing: true } }])
     const b = await new Lizard(opts).browsers.create({ country: null, profile: 'linkedin', fixedViewport: false, allowResizing: true })

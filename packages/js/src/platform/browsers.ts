@@ -85,6 +85,12 @@ export interface CreateBrowserOpts {
   fixedViewport?: boolean
   /** Your code may resize the browser window over CDP (default false). Sites can notice a resized window. */
   allowResizing?: boolean
+  /**
+   * Start with one of the project's environments, by name or id: its variables, agent
+   * instructions and GitHub repositories. `'default'` is the project's own; left out, none.
+   * Anyone with the browser's `cdpUrl`, `liveUrl` or `desktopUrl` can read them.
+   */
+  environment?: string
   /** Labels to find it by later (`list({ metadata })`): up to 10 keys (key <= 64, value <= 256 characters). */
   metadata?: Record<string, string>
   /**
@@ -453,7 +459,7 @@ export class BrowsersAPI {
     const projectId = opts.projectId ?? await this.defaultProjectId()
     const body: Record<string, unknown> = {}
     if (projectId !== undefined) body.projectId = projectId
-    for (const key of ['country', 'city', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'fixedViewport', 'allowResizing', 'metadata'] as const) {
+    for (const key of ['country', 'city', 'proxy', 'profile', 'size', 'timeoutMinutes', 'solveCaptchas', 'viewport', 'fixedViewport', 'allowResizing', 'environment', 'metadata'] as const) {
       if (opts[key] !== undefined) body[key] = opts[key]
     }
     const headers = opts.idempotencyKey !== undefined ? { 'Idempotency-Key': opts.idempotencyKey } : undefined

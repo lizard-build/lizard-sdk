@@ -86,6 +86,14 @@ def test_keeps_zero_and_false(server):
     assert body(server["calls"][0]) == {"timeoutMinutes": 0, "solveCaptchas": False, "viewport": {"width": 1280, "height": 800}}
 
 
+def test_names_an_environment_only_when_given_one(server):
+    server["responses"] = [(201, BROWSER), (201, BROWSER)]
+    lizard = Lizard(**CONFIG)
+    lizard.browsers.create(environment="staging")
+    lizard.browsers.create()
+    assert [body(c) for c in server["calls"]] == [{"environment": "staging"}, {}]
+
+
 def test_viewport_switches_and_no_proxy(server):
     server["responses"] = [(201, {**BROWSER, "country": None, "fixedViewport": False, "allowResizing": True}), (201, BROWSER)]
     lizard = Lizard(**CONFIG)
