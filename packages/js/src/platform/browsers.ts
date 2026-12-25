@@ -1,8 +1,8 @@
 import { NotFoundError } from '../errors'
 import { type PlatformClient, query, segment } from './client'
 
-/** small | medium | large. Medium is the default. */
-export type BrowserSize = 'small' | 'medium' | 'large'
+/** Medium is the default. Big (16 vCPU, 32 GB) needs a paid plan. */
+export type BrowserSize = 'small' | 'medium' | 'large' | 'big'
 
 export interface BrowserViewport { width: number; height: number }
 
@@ -66,7 +66,7 @@ export interface CreateBrowserOpts {
    * proxy, also when the profile has a country. Left out, the profile's country is used, if it has one.
    */
   country?: string | null
-  /** A city of `country`, by its name in `cities(country)`: the residential proxy is in that city. */
+  /** Not available yet: the server answers `CITIES_NOT_AVAILABLE`. Pass only `country`. */
   city?: string
   /** Your own proxy, e.g. `http://user:pass@host:port`. Stored encrypted; shown without its password. */
   proxy?: string
@@ -75,7 +75,7 @@ export interface CreateBrowserOpts {
    * name, or `'new'` for a new profile with a random name. One running browser per profile.
    */
   profile?: string
-  /** `small`, `medium` (default) or `large`. */
+  /** `small`, `medium` (default), `large` or `big`. */
   size?: BrowserSize
   /** Stop the browser after this many minutes (default 60, at most 10080; 0 = no limit). */
   timeoutMinutes?: number

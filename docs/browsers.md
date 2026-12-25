@@ -1,6 +1,6 @@
 # Lizard Browsers
 
-Lizard Browsers are Chrome browsers in the cloud that your code drives over the Chrome DevTools Protocol (CDP), with Playwright, Puppeteer or any other CDP client. A browser can browse through a residential proxy in a chosen country or city, or through your own proxy, keep cookies and logins in a saved profile, and solve CAPTCHAs on its own.
+Lizard Browsers are Chrome browsers in the cloud that your code drives over the Chrome DevTools Protocol (CDP), with Playwright, Puppeteer or any other CDP client. A browser can browse through a residential proxy in a chosen country, or through your own proxy, keep cookies and logins in a saved profile, and solve CAPTCHAs on its own.
 
 Not every account has Lizard Browsers yet. Until yours does, every browser call fails with `NotFoundError` (HTTP 404).
 
@@ -79,10 +79,9 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 | TypeScript | Python | Meaning |
 | --- | --- | --- |
 | `country` | `country` | Two-letter country code: browse through a residential proxy in that country. `countries()` lists them. `null` (Python: `None`) means no proxy. Leave it out to use the profile's country, if it has one. |
-| `city` | `city` | A city of `country`, by its name in `cities('de')`: the residential proxy is in that city. |
 | `proxy` | `proxy` | Your own proxy URL, such as `http://user:pass@host:port`. The browser reports it without the password. |
 | `profile` | `profile` | The id (`bprof_...`) or name of a profile that exists, or `'new'` for a new profile with a random name such as `calm-otter`. |
-| `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB) or `'large'` (8 vCPU, 16 GB, 80 GB). |
+| `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB), `'large'` (8 vCPU, 16 GB, 80 GB) or `'big'` (16 vCPU, 32 GB, 120 GB; paid plans only). |
 | `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes, up to 10080 (7 days). Default 60; `0` means no limit. |
 | `solveCaptchas` | `solve_captchas` | Solve reCAPTCHA v2 and Cloudflare Turnstile automatically. Default on. See [CAPTCHAs](#captchas). |
 | `viewport` | `viewport` | `{ width, height }` in pixels: 640 to 3840 by 480 to 2160. Default 1920 by 1080. |
@@ -110,17 +109,7 @@ A widget that passed by itself sets nothing, so on pages where that can happen w
 
 Residential proxy traffic is billed per GB on top of the browser's time. What the browser sends counts as well as what it receives. `countries()` returns the price as `proxyPricePerGb` (Python: `proxy_price_per_gb`) and says whether proxies are available right now (`proxiesAvailable` / `proxies_available`). Each browser reports its traffic so far in `proxyBytes` (`proxy_bytes`) and what that has cost in `proxyCost` (`proxy_cost`, USD). Both are read once a minute and when the browser stops. Your own proxy and no proxy cost nothing.
 
-To browse from one city, pass `city` with `country`. `cities('de')` lists the names, and `citiesAvailable` (`cities_available`) in `countries()` says whether cities can be used right now. A browser keeps its home IP address in a city for up to 24 hours. Any residential address can change earlier, when the device behind it goes offline.
-
-```ts
-await lizard.browsers.cities('de') // ['Berlin', 'Munich', ...]
-const browser = await lizard.browsers.create({ country: 'de', city: 'Berlin' })
-```
-
-```python
-lizard.browsers.cities("de")  # ["Berlin", "Munich", ...]
-browser = lizard.browsers.create(country="de", city="Berlin")
-```
+A residential address can change while the browser runs, when the device behind it goes offline.
 
 ## Playwright and Puppeteer
 
@@ -140,7 +129,6 @@ browser = lizard.browsers.create(country="de", city="Berlin")
 | `lizard.browsers.get(id)` | `lizard.browsers.get(id)` |
 | `lizard.browsers.stop(id)` or `browser.stop()` | `lizard.browsers.stop(id)`, `browser.stop()` or `with ... as browser:` |
 | `lizard.browsers.countries()` | `lizard.browsers.countries()` |
-| `lizard.browsers.cities('de')` | `lizard.browsers.cities("de")` |
 | `lizard.browsers.limits({ projectId })` | `lizard.browsers.limits(project_id=...)` |
 
 `list()`, `iterate()` and `get()` return the same browser objects as `create()`, so `stop()` and the methods below work on them too.
@@ -173,14 +161,14 @@ Browsers are sandboxes, so they count toward the account's limit on running sand
 
 ## Change the proxy while it runs
 
-`getProxy()` (Python: `get_proxy()`) returns how a browser goes out: `mode` (`'lizard'` for a residential proxy, `'custom'` for your own, `'direct'`), `country`, `city`, `proxy` (without its password) and `exitIp` (`exit_ip`), the IP address websites see. The exit IP is checked from the browser's machine at the time of the call, so the call can take a few seconds. The exit IP is null when it could not be checked.
+`getProxy()` (Python: `get_proxy()`) returns how a browser goes out: `mode` (`'lizard'` for a residential proxy, `'custom'` for your own, `'direct'`), `country`, `proxy` (without its password) and `exitIp` (`exit_ip`), the IP address websites see. The exit IP is checked from the browser's machine at the time of the call, so the call can take a few seconds. The exit IP is null when it could not be checked.
 
 `setProxy()` (Python: `set_proxy()`) changes the proxy of a running browser. Pass exactly one change:
 
 | TypeScript | Python | Change |
 | --- | --- | --- |
-| `setProxy({ rotate: true })` or `rotateProxy()` | `set_proxy(rotate=True)` or `rotate_proxy()` | A new residential IP in the same country, and city if it has one. |
-| `setProxy({ country: 'de' })` | `set_proxy(country="de")` | A residential proxy in another country. Add `city` for one city of it. |
+| `setProxy({ rotate: true })` or `rotateProxy()` | `set_proxy(rotate=True)` or `rotate_proxy()` | A new residential IP in the same country. |
+| `setProxy({ country: 'de' })` | `set_proxy(country="de")` | A residential proxy in another country. |
 | `setProxy({ mode: 'direct' })` | `set_proxy(direct=True)` | No proxy. |
 | `setProxy({ proxy: 'http://user:pass@host:port' })` | `set_proxy(proxy="http://user:pass@host:port")` | Your own proxy. |
 
@@ -264,7 +252,7 @@ lizard.browsers.profiles.rename("linkedin", "linkedin-work")
 lizard.browsers.profiles.delete("linkedin-work")
 ```
 
-Pass `country` (and `city`) to `profiles.create()` and its browsers go out from there whenever `browsers.create()` names no place; `profiles.update()` changes that later. Names are per project: a name is looked up in the client's `project`, else in the account's default project, and `projectId` (Python: `project_id`) names another. An id works from any project. A profile reports `lastLocation` (`last_location`), where its last browser went out from, and `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null. `profiles.list()` returns one page of profiles, newest first, from every project you can reach unless you pass `projectId`; it takes `query` (part of the name, any case), `limit` and `cursor`. `profiles.listPage()` (Python: `list_page()`) also returns the next cursor, and `profiles.iterate()` follows every page.
+Pass `country` to `profiles.create()` and its browsers go out from there whenever `browsers.create()` names no place; `profiles.update()` changes that later. Names are per project: a name is looked up in the client's `project`, else in the account's default project, and `projectId` (Python: `project_id`) names another. An id works from any project. A profile reports `lastLocation` (`last_location`), where its last browser went out from, and `inUseBy` (Python: `in_use_by`), the id of the browser using it, or null. `profiles.list()` returns one page of profiles, newest first, from every project you can reach unless you pass `projectId`; it takes `query` (part of the name, any case), `limit` and `cursor`. `profiles.listPage()` (Python: `list_page()`) also returns the next cursor, and `profiles.iterate()` follows every page.
 
 ## Errors
 
@@ -285,9 +273,6 @@ Errors carry the server's `code` and message, and nothing else:
 | `PROXY_NOT_WORKING` | 400 | `LizardError` | Nothing answers through your own proxy. Check its address and password. |
 | `INVALID_PROXY` | 400 | `LizardError` | The proxy is not an `http://`, `https://` or `socks5://` URL. |
 | `COUNTRY_NOT_AVAILABLE` | 503 | `LizardError` | There is no residential proxy in that country right now. |
-| `CITY_NOT_FOUND` | 400 | `LizardError` | No residential proxies in a city with that name. `cities()` lists them. |
-| `CITY_BUSY` | 503 | `LizardError` | No address is free in that city right now. Try again, or pick another city. |
-| `CITIES_NOT_AVAILABLE` | 503 | `LizardError` | Cities cannot be used right now. Pass only the country. |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | `ConflictError` | The first launch with this `idempotencyKey` is still starting. Retry shortly. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | `ConflictError` | This key already launched a browser with other options. Use a new key. |
 | `INVALID_IDEMPOTENCY_KEY` | 400 | `LizardError` | The key is empty or longer than 128 characters. |

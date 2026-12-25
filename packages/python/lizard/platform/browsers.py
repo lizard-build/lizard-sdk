@@ -12,7 +12,7 @@ from .client import query, segment
 if TYPE_CHECKING:
     from .client import PlatformClient
 
-BrowserSize = Literal["small", "medium", "large"]
+BrowserSize = Literal["small", "medium", "large", "big"]
 
 BrowserListStatus = Literal["running", "stopped", "all"]
 
@@ -521,13 +521,12 @@ class BrowsersAPI:
         :param country: Two-letter country code: browse through a residential proxy there.
             ``None`` = no proxy, also when the profile has a country. Left out, the profile's
             country is used, if it has one.
-        :param city: A city of ``country``, by its name in ``cities(country)``: the residential
-            proxy is in that city.
+        :param city: Not available yet: the server answers ``CITIES_NOT_AVAILABLE``. Pass only ``country``.
         :param proxy: Your own proxy, e.g. ``http://user:pass@host:port``. Stored encrypted;
             shown without its password.
         :param profile: A profile id (``bprof_...``) or name, or ``"new"`` for a new profile
             with a random name. One running browser per profile.
-        :param size: ``"small"``, ``"medium"`` (default) or ``"large"``.
+        :param size: ``"small"``, ``"medium"`` (default), ``"large"`` or ``"big"``.
         :param timeout_minutes: Stop after this many minutes (default 60, at most 10080; ``0`` = no limit).
         :param solve_captchas: Solve reCAPTCHA v2 and Cloudflare Turnstile automatically (default True).
         :param viewport: ``{"width": 1280, "height": 800}``; 640-3840 by 480-2160 (default 1920 by 1080).

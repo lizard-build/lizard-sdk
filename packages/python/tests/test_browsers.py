@@ -67,6 +67,13 @@ def test_context_manager_stops_on_error(server):
     assert server["calls"][-1].method == "DELETE"
 
 
+def test_create_sends_the_size_big_included(server):
+    server["responses"] = [(201, {**BROWSER, "size": "big"})]
+    b = Lizard(**CONFIG).browsers.create(size="big")
+    assert body(server["calls"][0]) == {"size": "big"}
+    assert b.size == "big"
+
+
 def test_create_waits_at_least_150_seconds(server):
     server["responses"] = [(201, BROWSER)]
     Lizard(**CONFIG).browsers.create()
