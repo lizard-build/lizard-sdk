@@ -397,8 +397,8 @@ Sandbox.delete_schedule(s["id"])
   `command`. Once a day at 09:00 on weekdays is `cron: '0 9 * * 1-5'`.
 - Each prompt run is a new agent conversation: keep state in files. A command runs in `/workspace`
   as root; success is exit code 0.
-- A prompt needs a sandbox with a coding agent (the `claude`, `codex`, `opencode`, `pi` or `prime`
-  template): on `base` or `interpreter` it is refused with 400 `AGENT_NOT_IN_SANDBOX`. A command
+- A prompt needs a sandbox with a coding agent (the `claude` or `codex` template;
+  OpenCode, pi and Prime run in `claude`): on `base` or `interpreter` it is refused with 400 `AGENT_NOT_IN_SANDBOX`. A command
   works on any template.
 - Sleep is files only: processes end, the next wake boots fresh.
 - A run still going when the next is due makes that one skip; `timeoutSeconds` (default 600, at most
