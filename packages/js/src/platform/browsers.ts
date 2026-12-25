@@ -1,7 +1,7 @@
 import { type PlatformClient, query, segment } from './client'
 
-/** small | medium | large. Medium is the default. */
-export type BrowserSize = 'small' | 'medium' | 'large'
+/** Medium is the default. Big (16 vCPU, 32 GB) needs a paid plan. */
+export type BrowserSize = 'small' | 'medium' | 'large' | 'big'
 
 export interface BrowserViewport { width: number; height: number }
 
@@ -74,7 +74,7 @@ export interface CreateBrowserOpts {
    * name, or `'new'` for a new profile with a random name. One running browser per profile.
    */
   profile?: string
-  /** `small`, `medium` (default) or `large`. */
+  /** `small`, `medium` (default), `large` or `big`. */
   size?: BrowserSize
   /** Stop the browser after this many minutes (default 60; 0 = no limit). */
   timeoutMinutes?: number

@@ -58,7 +58,7 @@ New browsers and profiles go to the client's `project` when one is set; pass `pr
 | `city` | `city` | A city of `country`, by its name in `cities('de')`: the residential proxy is in that city. |
 | `proxy` | `proxy` | Your own proxy URL, such as `http://user:pass@host:port`. The browser reports it without the password. |
 | `profile` | `profile` | The id (`bprof_...`) or name of a profile that exists, or `'new'` for a new profile with a random name such as `calm-otter`. |
-| `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB) or `'large'` (8 vCPU, 16 GB, 80 GB). |
+| `size` | `size` | The machine the browser runs on: `'small'` (2 vCPU, 4 GB RAM, 20 GB disk), `'medium'` (default: 4 vCPU, 8 GB, 40 GB), `'large'` (8 vCPU, 16 GB, 80 GB) or `'big'` (16 vCPU, 32 GB, 120 GB; paid plans only). |
 | `timeoutMinutes` | `timeout_minutes` | Stop the browser after this many minutes. Default 60; `0` means no limit. |
 | `solveCaptchas` | `solve_captchas` | Solve CAPTCHAs automatically. Default on. |
 | `viewport` | `viewport` | `{ width, height }` in pixels. |
