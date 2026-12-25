@@ -45,6 +45,13 @@ describe('lizard.browsers', () => {
     expect(timeout).toHaveBeenCalledWith(150_000)
   })
 
+  it('sends the size, Big included', async () => {
+    const calls = stub([{ status: 201, body: { ...browser, size: 'big' } }])
+    const b = await new Lizard(opts).browsers.create({ size: 'big' })
+    expect(calls[0].body).toEqual({ size: 'big' })
+    expect(b.size).toBe('big')
+  })
+
   it('keeps 0 and false, which mean "no limit" and "off"', async () => {
     const calls = stub([{ status: 201, body: browser }])
     await new Lizard(opts).browsers.create({ timeoutMinutes: 0, solveCaptchas: false })

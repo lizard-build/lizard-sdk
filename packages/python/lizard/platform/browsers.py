@@ -11,7 +11,7 @@ from .client import query, segment
 if TYPE_CHECKING:
     from .client import PlatformClient
 
-BrowserSize = Literal["small", "medium", "large"]
+BrowserSize = Literal["small", "medium", "large", "big"]
 
 BrowserListStatus = Literal["running", "stopped", "all"]
 
@@ -490,7 +490,7 @@ class BrowsersAPI:
             shown without its password.
         :param profile: A profile id (``bprof_...``) or name, or ``"new"`` for a new profile
             with a random name. One running browser per profile.
-        :param size: ``"small"``, ``"medium"`` (default) or ``"large"``.
+        :param size: ``"small"``, ``"medium"`` (default), ``"large"`` or ``"big"``.
         :param timeout_minutes: Stop after this many minutes (default 60; ``0`` = no limit).
         :param solve_captchas: Solve CAPTCHAs automatically (default True).
         :param viewport: ``{"width": 1280, "height": 800}``.
