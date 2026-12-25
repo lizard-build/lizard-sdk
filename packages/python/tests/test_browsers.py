@@ -106,6 +106,43 @@ def test_uses_the_clients_project(server, monkeypatch):
     assert [body(c) for c in server["calls"]] == [{"projectId": "p_abc"}, {"projectId": "p_abc"}]
 
 
+def test_profile_names_are_looked_up_in_the_clients_project(server, monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(
+        200, json=[{"id": "p_abc", "name": "My Project", "slug": "my-project"}], request=httpx.Request("GET", url)))
+    server["responses"] = [(200, {"id": "bprof_1", "name": "shop"})] * 5
+    profiles = Lizard(project="my-project", api_key=CONFIG["api_key"], api_url="https://browsers-names.invalid").browsers.profiles
+    profiles.get("shop")
+    profiles.rename("shop", "shop-2")
+    profiles.delete("shop")
+    profiles.get("shop", project_id="p2")
+    profiles.get("bprof_1")
+    assert [f"{c.method} {c.url.raw_path.decode()}" for c in server["calls"]] == [
+        "GET /api/browser-profiles/shop?projectId=p_abc", "PATCH /api/browser-profiles/shop?projectId=p_abc",
+        "DELETE /api/browser-profiles/shop?projectId=p_abc", "GET /api/browser-profiles/shop?projectId=p2", "GET /api/browser-profiles/bprof_1",
+    ]
+
+
+def test_a_profile_name_with_a_slash_is_found_by_its_id(server):
+    server["responses"] = [
+        (200, {"profiles": [{"id": "bprof_7", "name": "team/shop"}], "nextCursor": None}), (200, {"id": "bprof_7", "name": "team/shop"}),
+        (200, {"profiles": [], "nextCursor": None}),
+    ]
+    profiles = Lizard(**CONFIG).browsers.profiles
+    assert profiles.get("Team/shop").id == "bprof_7"
+    assert [c.url.raw_path.decode() for c in server["calls"]] == ["/api/browser-profiles?query=Team%2Fshop", "/api/browser-profiles/bprof_7"]
+    with pytest.raises(NotFoundError) as e:
+        profiles.delete("no/such")
+    assert (e.value.status_code, e.value.code, len(server["calls"])) == (404, "PROFILE_NOT_FOUND", 3)
+
+
+def test_update_a_profiles_place(server):
+    server["responses"] = [(200, {"id": "bprof_1", "name": "shop", "lastLocation": {"mode": "direct", "country": None, "city": None}})] * 2
+    profiles = Lizard(**CONFIG).browsers.profiles
+    assert profiles.update("bprof_1", country="de", city="Berlin").last_location["mode"] == "direct"
+    profiles.update("bprof_1", country=None)
+    assert [body(c) for c in server["calls"]] == [{"country": "de", "city": "Berlin"}, {"country": None}]
+
+
 def test_errors_carry_the_server_code_and_text_only(server):
     server["responses"] = [(409, {"code": "PROFILE_IN_USE", "error": "Profile calm-otter is in use"})]
     with pytest.raises(ConflictError) as err:

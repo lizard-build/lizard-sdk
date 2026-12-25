@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterator, Literal, Mapping, Sequence, Union
 from urllib.parse import urlencode
 
+from ..errors import NotFoundError
 from .client import query, segment
 
 if TYPE_CHECKING:
@@ -140,7 +141,8 @@ class BrowserDownload:
 class BrowserUpload:
     """A file put into the browser's ~/Uploads."""
 
-    #: Where it is inside the browser's machine: pass it to a file input (``set_input_files``).
+    #: Where it is inside the browser's machine, for CDP's ``DOM.setFileInputFiles``. Playwright's
+    #: ``set_input_files`` does not take it: that reads files of your own machine.
     path: str
     #: The name it got there (made safe: letters, digits, ``._-+()@`` and spaces).
     name: str
@@ -178,7 +180,7 @@ class Browser:
 
     #: ``brw_...``
     id: str
-    #: ``starting``, ``running``, ``stopping``, ``stopped`` or ``failed``.
+    #: ``starting``, ``running``, ``paused`` (its sandbox was paused), ``stopped`` or ``failed`` (see ``error``).
     status: str
     region: str | None = None
     #: ``small``, ``medium`` or ``large``.
@@ -288,7 +290,7 @@ class Browser:
         return self._need_api().downloads(self.id)
 
     def download(self, name: str) -> bytes:
-        """A downloaded file's bytes (up to 15 MB), by its name in ``downloads()``."""
+        """A downloaded file's bytes, by its name in ``downloads()``."""
         return self._need_api().download(self.id, name)
 
     def upload(self, name: str, data: bytes | str) -> BrowserUpload:
@@ -356,6 +358,9 @@ class BrowserProfile:
     #: Where its browsers go out from when ``create()`` names no place, or None.
     country: str | None = None
     city: str | None = None
+    #: Where the newest browser that used it went out from: ``{"mode": "country" | "custom" |
+    #: "direct", "country": ..., "city": ...}``, or None for one no browser has used.
+    last_location: dict | None = None
 
     @classmethod
     def _from_dict(cls, d: dict) -> "BrowserProfile":
@@ -369,6 +374,7 @@ class BrowserProfile:
             in_use_by=d.get("inUseBy"),
             country=d.get("country"),
             city=d.get("city"),
+            last_location=d.get("lastLocation"),
         )
 
 
@@ -425,17 +431,48 @@ class BrowserProfilesAPI:
             body["city"] = city
         return BrowserProfile._from_dict(self._client.post("/api/browser-profiles", body))
 
-    def get(self, ref: str) -> BrowserProfile:
-        """A profile by id (``bprof_...``) or name."""
-        return BrowserProfile._from_dict(self._client.get(f"/api/browser-profiles/{segment(ref)}"))
+    def get(self, ref: str, *, project_id: str | None = None) -> BrowserProfile:
+        """A profile by id (``bprof_...``) or name. A name is looked up in ``project_id``, else the
+        client's ``project``, else the account's default project; the same goes for the methods below."""
+        return BrowserProfile._from_dict(self._client.get(self._path(ref, project_id)))
 
-    def rename(self, ref: str, name: str) -> BrowserProfile:
+    def rename(self, ref: str, name: str, *, project_id: str | None = None) -> BrowserProfile:
         """Rename a profile (by id or name)."""
-        return BrowserProfile._from_dict(self._client.patch(f"/api/browser-profiles/{segment(ref)}", {"name": name}))
+        return self.update(ref, name=name, project_id=project_id)
 
-    def delete(self, ref: str) -> None:
+    def update(
+        self, ref: str, *, name: str | None = None, country: str | None = _UNSET, city: str | None = None, project_id: str | None = None,
+    ) -> BrowserProfile:
+        """Change a profile's name, or where its browsers go out from when ``browsers.create()`` names no
+        place: ``country`` (``None`` = no place), with ``city`` for one city of it. What is left out stays;
+        a new country without a city clears the city."""
+        body: dict[str, Any] = {}
+        if name is not None:
+            body["name"] = name
+        if country is not _UNSET:
+            body["country"] = country
+        if city is not None:
+            body["city"] = city
+        return BrowserProfile._from_dict(self._client.patch(self._path(ref, project_id), body))
+
+    def delete(self, ref: str, *, project_id: str | None = None) -> None:
         """Delete a profile (by id or name) and everything saved in it."""
-        self._client.delete(f"/api/browser-profiles/{segment(ref)}")
+        self._client.delete(self._path(ref, project_id))
+
+    def _path(self, ref: str, project_id: str | None) -> str:
+        """Names are per project: a name is looked up in the project ``create()`` would put it in."""
+        if ref.startswith("bprof_"):
+            return f"/api/browser-profiles/{segment(ref)}"
+        project_id = project_id if project_id is not None else self._default_project_id()
+        if "/" not in ref and "\\" not in ref:
+            return _query(f"/api/browser-profiles/{segment(ref)}", projectId=project_id)
+        # The API's address cannot carry a slash inside a name: find its id.
+        for p in self.iterate(project_id=project_id, query=ref):
+            if p.name.lower() == ref.lower():
+                return f"/api/browser-profiles/{segment(p.id)}"
+        err = NotFoundError("Profile not found")
+        err.status_code, err.code = 404, "PROFILE_NOT_FOUND"
+        raise err
 
 
 class BrowsersAPI:
@@ -484,16 +521,15 @@ class BrowsersAPI:
         :param country: Two-letter country code: browse through a residential proxy there.
             ``None`` = no proxy, also when the profile has a country. Left out, the profile's
             country is used, if it has one.
-        :param city: A city of ``country``, by its name in ``cities(country)``: the residential
-            proxy is in that city.
+        :param city: Not available yet: the server answers ``CITIES_NOT_AVAILABLE``. Pass only ``country``.
         :param proxy: Your own proxy, e.g. ``http://user:pass@host:port``. Stored encrypted;
             shown without its password.
         :param profile: A profile id (``bprof_...``) or name, or ``"new"`` for a new profile
             with a random name. One running browser per profile.
         :param size: ``"small"``, ``"medium"`` (default), ``"large"`` or ``"big"``.
-        :param timeout_minutes: Stop after this many minutes (default 60; ``0`` = no limit).
-        :param solve_captchas: Solve CAPTCHAs automatically (default True).
-        :param viewport: ``{"width": 1280, "height": 800}``.
+        :param timeout_minutes: Stop after this many minutes (default 60, at most 10080; ``0`` = no limit).
+        :param solve_captchas: Solve reCAPTCHA v2 and Cloudflare Turnstile automatically (default True).
+        :param viewport: ``{"width": 1280, "height": 800}``; 640-3840 by 480-2160 (default 1920 by 1080).
         :param fixed_viewport: Pages always render at the viewport size, whatever size your code
             asks for (default True).
         :param allow_resizing: Your code may resize the browser window over CDP (default False).
@@ -501,11 +537,13 @@ class BrowsersAPI:
         :param metadata: Labels to find it by later (``list(metadata=...)``): up to 10 keys
             (key <= 64, value <= 256 characters).
         :param idempotency_key: Retry-safe launch: the same key (1-128 characters) within 24 h
-            returns the browser the first request made, never a second one (``Idempotency-Key``).
+            returns the browser the first request made, never a second one, also when that browser
+            has stopped since: check ``status`` (``Idempotency-Key``).
 
         Errors carry the server's ``code``: ``PROFILE_IN_USE`` (409), ``PROFILE_NOT_FOUND``
         (404), ``PROFILE_NAME_TAKEN`` (409), ``BROWSER_START_FAILED`` (502),
-        ``PROXY_NOT_CONFIGURED`` (503), ``CITY_NOT_FOUND`` (400), ``CITY_BUSY`` and
+        ``PROXY_NOT_CONFIGURED`` (503), ``PROXY_NOT_WORKING`` (400: nothing answers through
+        your proxy), ``COUNTRY_NOT_AVAILABLE`` (503), ``CITY_NOT_FOUND`` (400), ``CITY_BUSY`` and
         ``CITIES_NOT_AVAILABLE`` (503), ``INVALID_IDEMPOTENCY_KEY`` (400),
         ``IDEMPOTENCY_IN_PROGRESS`` (409: the first launch with this key is still starting).
         """
@@ -601,12 +639,13 @@ class BrowsersAPI:
         return [BrowserDownload._from_dict(f) for f in body.get("files") or []]
 
     def download(self, browser_id: str, name: str) -> bytes:
-        """A downloaded file's bytes (up to 15 MB). ``DOWNLOAD_NOT_FOUND`` (404) when there is none by that name."""
+        """A downloaded file's bytes. ``DOWNLOAD_NOT_FOUND`` (404) when there is none by that name."""
         return self._client.get_bytes(f"/api/browsers/{segment(browser_id)}/downloads/{segment(name)}")
 
     def upload(self, browser_id: str, name: str, data: bytes | str) -> BrowserUpload:
         """Put a file (up to 25 MB) into a running browser's ~/Uploads. Returns its ``path`` there,
-        for a file input: ``page.set_input_files("input[type=file]", upload.path)``. A str is sent as UTF-8."""
+        for CDP's ``DOM.setFileInputFiles``. A str is sent as UTF-8. Playwright needs no upload:
+        ``page.set_input_files("input[type=file]", "local.pdf")`` sends a file of your machine."""
         raw = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         if len(raw) > UPLOAD_MAX_BYTES:
             raise ValueError(f"upload is {len(raw)} bytes; at most {UPLOAD_MAX_BYTES}")

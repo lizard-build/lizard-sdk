@@ -126,7 +126,7 @@ Treat `url` like a credential: anyone with it can see and control the desktop. S
 
 ## Browsers
 
-Lizard Browsers are Chrome browsers in the cloud that you drive over the Chrome DevTools Protocol, with a residential proxy in a chosen country or city (or your own proxy), saved profiles and CAPTCHA solving. Not every account has them yet; until yours does, the calls fail with `NotFoundError`.
+Lizard Browsers are Chrome browsers in the cloud that you drive over the Chrome DevTools Protocol, with a residential proxy in a chosen country (or your own proxy), saved profiles and CAPTCHA solving. Not every account has them yet; until yours does, the calls fail with `NotFoundError`.
 
 ```ts
 import { Lizard } from '@lizard-build/sdk'

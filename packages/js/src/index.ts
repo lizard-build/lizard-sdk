@@ -62,7 +62,7 @@ export type { RunnerCapacity, RunnerSizeCapacity, RunnerLimit } from './platform
 export { BrowsersAPI, BrowserProfilesAPI, Browser } from './platform/browsers'
 export type {
   BrowserInfo, BrowserSize, BrowserViewport, CreateBrowserOpts, BrowserCountry, BrowserCountries,
-  BrowserProfile, CreateBrowserProfileOpts, BrowserStopResult, BrowserMetadataFilter, ListBrowsersOpts, BrowserPage,
+  BrowserProfile, BrowserProfileLocation, BrowserProfileRefOpts, CreateBrowserProfileOpts, UpdateBrowserProfileOpts, BrowserStopResult, BrowserMetadataFilter, ListBrowsersOpts, BrowserPage,
   ListBrowserProfilesOpts, BrowserProfilePage, BrowserProxyInfo, BrowserProxyChange, BrowserDownload, BrowserUpload, BrowserLimits,
 } from './platform/browsers'
 export {

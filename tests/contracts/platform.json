@@ -5856,8 +5856,25 @@
     },
     "requests": [
       {
+        "method": "GET",
+        "path": "/api/browser-profiles?query=a+b%2Fc",
+        "response": {
+          "profiles": [
+            {
+              "id": "bprof_9",
+              "name": "a b/c2"
+            },
+            {
+              "id": "bprof_1",
+              "name": "A b/c"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
         "method": "DELETE",
-        "path": "/api/browser-profiles/a%20b%2Fc",
+        "path": "/api/browser-profiles/bprof_1",
         "response": {
           "ok": true
         }
