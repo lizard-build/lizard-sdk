@@ -137,14 +137,13 @@ class Lizard:
             Mini and Big take no volume. Billed flat per second of running
             time; ignored with ``snapshot_id``, which runs at the source
             sandbox's size and is billed flat at that size. The Pro trial runs
-            1 Small, 2 Mini and 2 Nano at a time, in US regions only (no size =
-            ``"small"`` there); Medium, Large and Big unlock after the first
-            payment. Until then ``"medium"`` raises ``AuthenticationError``
-            (HTTP 403, ``code`` ``TRIAL_SANDBOX_SIZE``), ``"large"`` or
-            ``"big"`` the same with ``SANDBOX_SIZE_NOT_ALLOWED``, another region
-            ``TRIAL_SANDBOX_REGION``, and a second Small or a
-            third Mini or Nano ``TRIAL_SIZE_RUNNING`` (pause or delete one
-            first).
+            up to 4 vCPU of sandboxes at a time (1 Medium, 2 Small, 4 Mini or
+            8 Nano, or a mix), in US regions only (no size = ``"small"``
+            there); Large and Big unlock after the first payment. Until then
+            ``"large"`` and ``"big"`` raise ``AuthenticationError`` (HTTP 403,
+            ``code`` ``SANDBOX_SIZE_NOT_ALLOWED``), another region the same
+            with ``TRIAL_SANDBOX_REGION``, and a sandbox that would go over
+            4 vCPU with ``TRIAL_SIZE_RUNNING`` (pause or delete one first).
         :param timeout_ms: Sandbox lifetime in milliseconds (default 5 minutes;
             ``0`` = no deadline). On the Pro trial a sandbox lives 1 hour at
             most, then it is deleted: ``0`` gets 1 hour, and more than 3,600,000

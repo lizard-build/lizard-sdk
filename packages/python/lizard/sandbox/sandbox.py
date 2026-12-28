@@ -250,14 +250,13 @@ class Sandbox:
             ``codex``, ``interpreter`` and ``desktop`` templates only). Nano,
             Mini and Big take no volume. CPU/RAM are included; idle running
             time is billed.
-            The Pro trial runs 1 Small, 2 Mini and 2 Nano at a time, in US
-            regions only (no size = ``"small"`` there); Medium, Large and Big
-            unlock after the first payment. Until then ``"medium"`` raises
-            ``AuthenticationError`` (HTTP 403, ``code`` ``TRIAL_SANDBOX_SIZE``),
-            ``"large"`` or ``"big"`` the same with ``SANDBOX_SIZE_NOT_ALLOWED``,
-            another region
-            ``TRIAL_SANDBOX_REGION``, and a second Small or a third Mini or Nano
-            ``TRIAL_SIZE_RUNNING`` (pause or delete one first).
+            The Pro trial runs up to 4 vCPU of sandboxes at a time (1 Medium,
+            2 Small, 4 Mini or 8 Nano, or a mix), in US regions only (no size =
+            ``"small"`` there); Large and Big unlock after the first payment.
+            Until then ``"large"`` and ``"big"`` raise ``AuthenticationError``
+            (HTTP 403, ``code`` ``SANDBOX_SIZE_NOT_ALLOWED``), another region
+            the same with ``TRIAL_SANDBOX_REGION``, and a sandbox that would go
+            over 4 vCPU with ``TRIAL_SIZE_RUNNING`` (pause or delete one first).
             Trial sandboxes are deleted 1 hour after they start at the latest
             (see ``timeout_ms``).
             Sandbox egress includes 2 TB per account over a rolling 30 days:
