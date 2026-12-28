@@ -6,6 +6,7 @@ From 1.0.0 the SDK follows [semantic versioning](https://semver.org): a change t
 
 ## Unreleased
 
+- Docs: the Pro trial runs up to 4 vCPU of sandboxes at a time, any sizes up to Medium (1 Medium, 2 Small, 4 Mini or 8 Nano, or a mix), instead of 1 Small, 2 Mini and 2 Nano. `size: 'medium'` no longer fails with `TRIAL_SANDBOX_SIZE`; a sandbox that would go over 4 vCPU fails with HTTP 403 `TRIAL_SIZE_RUNNING`. Medium gets 50 starts in all. No code change.
 - Lizard Browsers: `profiles.get()`, `rename()` and `delete()` look a profile *name* up in the client's `project`, not in the account's default project; `projectId` / `project_id` names another project. A name with a slash works. New `profiles.update(ref, { name, country })` / `update(ref, name=..., country=...)`, and a profile reports `lastLocation` / `last_location`. Docs: Playwright's `setInputFiles` / `set_input_files` cannot take the path `upload()` returns; the guide shows what does.
 - Lizard Browsers take `size: 'big'` / `size="big"`: 16 vCPU, 32 GB RAM and 120 GB disk for $0.1296/h, on paid plans only.
 - New in Lizard Browsers: `profiles.create()` also takes `country`. A `Browser` reports `proxyBytes` / `proxy_bytes` and `proxyCost` / `proxy_cost`: its residential proxy traffic and what that has cost so far.
