@@ -36,7 +36,7 @@ export interface ProcessResult {
   stdout: string
   stderr: string
   exitCode: number
-  /** Set when the platform cut the output off at its per-stream limit (512 KiB). */
+  /** Set when the platform cut the output off at its limit (512 KiB, stdout and stderr together). */
   truncated?: boolean
 }
 

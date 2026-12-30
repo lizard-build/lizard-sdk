@@ -16,7 +16,7 @@ class ProcessResult:
     stdout: str
     stderr: str
     exit_code: int
-    #: True when the platform cut the output off at its per-stream limit (512 KiB).
+    #: True when the platform cut the output off at its limit (512 KiB, stdout and stderr together).
     truncated: bool = False
 
 

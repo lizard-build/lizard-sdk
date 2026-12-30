@@ -221,13 +221,15 @@ class CodeSandbox(Sandbox):
         )
         if state["fatal"]:
             raise LizardError(state["fatal"])
+        # Past the exec output limit the platform stops sending lines, so later results, errors
+        # and ``done`` are lost. Checked first: when the first event alone is over the limit (one
+        # large print or chart), no event arrives and the runner looks as if it never started.
+        if result.truncated and not state["done"]:
+            raise LizardError("Code output exceeded the 512 KiB exec output limit; "
+                              "the run's remaining output and result were lost")
         if result.exit_code != 0 or not state["saw"]:
             detail = "\n".join(stderr[-20:]).strip() or f"exit code {result.exit_code}"
             raise LizardError(f"Code runner failed (python3 is required in the sandbox): {detail}")
-        # A run always ends with a ``done`` event. Without it the output is partial: past the
-        # exec output limit the platform stops sending lines, so later results, errors and
-        # ``done`` are lost.
+        # A run always ends with a ``done`` event. Without it the output is partial.
         if args.get("action") == "run" and not state["done"]:
-            raise LizardError(
-                "Code output exceeded the 512 KiB exec output limit; the run's remaining output and result were lost"
-                if result.truncated else "Code runner ended before the run finished")
+            raise LizardError("Code runner ended before the run finished")
