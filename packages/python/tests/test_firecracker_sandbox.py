@@ -270,6 +270,15 @@ def test_run_code_cut_off_at_the_exec_limit_fails(monkeypatch):
         CodeSandbox("c1", **CONFIG).run_code("print('x' * 10**7)")
 
 
+def test_run_code_names_the_exec_limit_when_the_first_event_did_not_fit(monkeypatch):
+    # One 1 MB print or a large chart: the only line is cut, so no event can be read.
+    cut = json.dumps({"stream": "stdout", "line": '{"type":"part","data":"' + "x" * 100})
+    fake_stream(monkeypatch, sse(f"data: {cut}", 'event: exit\ndata: {"exitCode":0,"truncated":true}'), [])
+    with pytest.raises(LizardError, match="512 KiB") as error:
+        CodeSandbox("c1", **CONFIG).run_code("print('x' * 10**6)")
+    assert "python3" not in str(error.value)
+
+
 def test_run_code_without_done_event_fails(monkeypatch):
     fake_stream(monkeypatch, sse(line({"type": "stdout", "data": "hi\n"}), 'event: exit\ndata: {"exitCode":0}'), [])
     with pytest.raises(LizardError, match="before the run finished"):

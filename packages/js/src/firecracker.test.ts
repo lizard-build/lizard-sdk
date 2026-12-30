@@ -235,6 +235,17 @@ describe('CodeSandbox', () => {
     await expect(new CodeSandbox({ sandboxId: 'c1', ...opts }).runCode('print("x" * 10**7)')).rejects.toThrow('512 KiB')
   })
 
+  it('names the exec limit when the very first event did not fit, instead of blaming python3', async () => {
+    // One 1 MB print or a large chart: the only line is cut, so no event can be read.
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse([
+      `data: ${JSON.stringify({ stream: 'stdout', line: '{"type":"part","data":"' + 'x'.repeat(100) })}`,
+      'event: exit\ndata: {"exitCode":0,"truncated":true}',
+    ])))
+    const run = new CodeSandbox({ sandboxId: 'c1', ...opts }).runCode('print("x" * 10**6)')
+    await expect(run).rejects.toThrow('512 KiB')
+    await expect(run).rejects.not.toThrow('python3')
+  })
+
   it('fails a run that ended without its done event', async () => {
     const line = (o: unknown) => `data: ${JSON.stringify({ stream: 'stdout', line: JSON.stringify(o) })}`
     vi.stubGlobal('fetch', vi.fn(async (_url: unknown, _init?: RequestInit) => sse([

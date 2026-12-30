@@ -199,18 +199,18 @@ export class CodeSandbox extends Sandbox {
       onStderr: (line) => { stderr.push(line) },
     })
     if (fatal) throw new LizardError(fatal)
+    // Past the exec output limit the platform stops sending lines, so later results, errors
+    // and `done` are lost. Checked first: when the first event alone is over the limit (one
+    // large print or chart), no event arrives and the runner looks as if it never started.
+    if (result.truncated && !sawDone) {
+      throw new LizardError('Code output exceeded the 512 KiB exec output limit; the run\'s remaining output and result were lost')
+    }
     if (result.exitCode !== 0 || !sawEvent) {
       const detail = stderr.slice(-20).join('\n').trim() || `exit code ${result.exitCode}`
       throw new LizardError(`Code runner failed (python3 is required in the sandbox): ${detail}`)
     }
-    // A run always ends with a `done` event. Without it the output is partial: past the
-    // exec output limit the platform stops sending lines, so later results, errors and
-    // `done` are lost.
-    if (args.action === 'run' && !sawDone) {
-      throw new LizardError(result.truncated
-        ? 'Code output exceeded the 512 KiB exec output limit; the run\'s remaining output and result were lost'
-        : 'Code runner ended before the run finished')
-    }
+    // A run always ends with a `done` event. Without it the output is partial.
+    if (args.action === 'run' && !sawDone) throw new LizardError('Code runner ended before the run finished')
   }
 
   static override async create(opts?: SandboxOpts): Promise<CodeSandbox>
