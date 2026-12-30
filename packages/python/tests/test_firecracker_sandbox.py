@@ -45,6 +45,16 @@ def test_no_pid_event_without_on_pid(monkeypatch):
     assert "pidEvent" not in sent[0]
 
 
+def test_exec_waits_past_the_platforms_exec_timeout(monkeypatch):
+    waits = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: waits.append(kw["timeout"]) or httpx.Response(
+        200, json={"stdout": "", "stderr": "", "exitCode": 0}))
+    process = Sandbox("s", **CONFIG).process
+    process.exec_("sleep 100")
+    process.exec_("sleep 1", timeout_ms=5_000)
+    assert waits == [165, 20]
+
+
 def test_exec_stream_without_exit_event_fails(monkeypatch):
     fake_stream(monkeypatch, sse('data: {"stream":"stdout","line":"partial"}'), [])
     with pytest.raises(LizardError, match="without exit status") as exc:
