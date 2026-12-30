@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import httpx
@@ -160,6 +161,8 @@ class FakePlatform:
         elif argv[:2] in (["sh", "-lc"], ["sh", "-c"]):
             if argv[2] == "sleep 99":
                 raise httpx.ReadTimeout("timed out")
+            if argv[2] == "sleep 98":  # The platform's answer for a command stopped at its limit.
+                return httpx.Response(200, json={"stdout": "", "stderr": "Exec outcome unknown", "exitCode": -1})
             out, err, code = self.shell(argv[2])
         else:
             out, err, code = "", f"{argv[0]}: not found", 127
@@ -346,6 +349,21 @@ def test_exec_timeout_and_transport_errors(platform):
     err = run(go())
     assert err.retryable is True
     assert err.context["status_code"] == 503
+
+
+def test_exec_stopped_at_its_limit_is_a_timeout(platform, monkeypatch):
+    async def go():
+        async with await client().create(options=LizardSandboxClientOptions()) as session:
+            for elapsed, stopped in ((1.2, True), (0.95, True), (0.5, False)):
+                clock = iter([0.0, elapsed]).__next__
+                monkeypatch.setattr("lizard.openai_agents.sandbox.time", SimpleNamespace(monotonic=clock))
+                if stopped:
+                    with pytest.raises(ExecTimeoutError):
+                        await session.exec("sleep 98", timeout=1)
+                else:
+                    assert (await session.exec("sleep 98", timeout=1)).exit_code == -1
+
+    run(go())
 
 
 # -- workspace persistence ------------------------------------------------------

@@ -8,6 +8,13 @@ from ..config import path_segment as _q
 if TYPE_CHECKING:
     from ..config import ConnectionConfig
 
+#: The platform's own exec timeout when the request names none.
+_SERVER_EXEC_TIMEOUT_MS = 150_000
+#: Extra time the client waits beyond the command's timeout. The platform answers when the
+#: command ends or hits its timeout, so giving up at exactly that moment raced its answer
+#: (it sends a keepalive only every 10 s).
+_EXEC_TIMEOUT_SLACK_S = 15
+
 
 @dataclass
 class ProcessResult:
@@ -72,7 +79,9 @@ class Process:
         :param envs: Additional environment variables for this execution.
         :param user: Run as this Linux user (default: ``root``).
         :param workdir: Working directory inside the sandbox.
-        :param timeout_ms: Execution timeout in milliseconds.
+        :param timeout_ms: Execution timeout in milliseconds, 150,000 by default. A
+            command that reaches it is stopped and returns exit code -1 with
+            ``Exec outcome unknown`` in stderr.
         :param on_stdout: Called with each stdout line as it is produced, rather
             than at the end. Passing it switches the call to a streaming read.
         :param on_stderr: Called with each stderr line as it is produced.
@@ -111,7 +120,7 @@ class Process:
             # The pid event is opt-in: older CLIs print any unknown data line as output.
             body["pidEvent"] = True
 
-        timeout = (timeout_ms or 60_000) / 1000
+        timeout = (timeout_ms or _SERVER_EXEC_TIMEOUT_MS) / 1000 + _EXEC_TIMEOUT_SLACK_S
 
         if on_stdout is not None or on_stderr is not None or on_pid is not None:
             return self._exec_streaming(body, timeout, on_stdout, on_stderr, on_pid)

@@ -21,6 +21,7 @@ import asyncio
 import io
 import logging
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -199,6 +200,7 @@ class LizardSandboxSession(BaseSandboxSession):
         envs = await self.state.manifest.environment.resolve()
         workdir = self.state.manifest.root if self._workspace_root_ready else None
         limit_s = min(timeout, MAX_EXEC_TIMEOUT_S) if timeout is not None and timeout > 0 else MAX_EXEC_TIMEOUT_S
+        started = time.monotonic()
         try:
             result = await asyncio.to_thread(
                 self._sandbox.process.exec_,
@@ -213,6 +215,10 @@ class LizardSandboxSession(BaseSandboxSession):
             raise ExecTransportError(
                 command=command, context=_error_context(e), cause=e, retryable=_retryable(e)
             ) from e
+        # A command stopped at its limit comes back as exit code -1, at times a little early:
+        # the sandbox's clock can run fast.
+        if result.exit_code == -1 and time.monotonic() - started >= 0.9 * limit_s:
+            raise ExecTimeoutError(command=command, timeout_s=timeout)
         return ExecResult(
             stdout=result.stdout.encode("utf-8", errors="replace"),
             stderr=result.stderr.encode("utf-8", errors="replace"),
