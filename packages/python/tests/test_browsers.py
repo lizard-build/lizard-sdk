@@ -87,6 +87,14 @@ def test_names_an_environment_only_when_given_one(server):
     assert [body(c) for c in server["calls"]] == [{"environment": "staging"}, {}]
 
 
+def test_sends_the_agents_it_is_given_an_empty_list_too(server):
+    server["responses"] = [(201, BROWSER), (201, BROWSER)]
+    lizard = Lizard(**CONFIG)
+    lizard.browsers.create(agents=["claude"])
+    lizard.browsers.create(agents=[])
+    assert [body(c) for c in server["calls"]] == [{"agents": ["claude"]}, {"agents": []}]
+
+
 def test_viewport_switches_and_no_proxy(server):
     server["responses"] = [(201, {**BROWSER, "country": None, "fixedViewport": False, "allowResizing": True}), (201, BROWSER)]
     lizard = Lizard(**CONFIG)

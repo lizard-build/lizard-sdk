@@ -58,6 +58,13 @@ describe('lizard.browsers', () => {
     expect(calls.map(c => c.body)).toEqual([{ environment: 'staging' }, {}])
   })
 
+  it('sends the agents it is given, an empty list too', async () => {
+    const calls = stub([{ status: 201, body: browser }, { status: 201, body: browser }])
+    await new Lizard(opts).browsers.create({ agents: ['claude'] })
+    await new Lizard(opts).browsers.create({ agents: [] })
+    expect(calls.map(c => c.body)).toEqual([{ agents: ['claude'] }, { agents: [] }])
+  })
+
   it('sends the viewport switches, and a null country as "no proxy"', async () => {
     const calls = stub([{ status: 201, body: { ...browser, country: null, fixedViewport: false, allowResizing: true } }])
     const b = await new Lizard(opts).browsers.create({ country: null, profile: 'linkedin', fixedViewport: false, allowResizing: true })
