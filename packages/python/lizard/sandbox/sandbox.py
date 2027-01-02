@@ -801,29 +801,38 @@ class Sandbox:
     # ── schedules ─────────────────────────────────────────────────────────
     @staticmethod
     def _schedule_body(every=None, cron=None, timezone=None, prompt=None, command=None, agent=None, model=None,
-                       reasoning_effort=None, timeout_seconds=None, keep_memory=None, name=None, enabled=None) -> dict:
+                       reasoning_effort=None, timeout_seconds=None, keep_memory=None, name=None, enabled=None,
+                       at=None, webhook=None, new_webhook_url=None) -> dict:
         body = {"every": every, "cron": cron, "timezone": timezone, "prompt": prompt, "command": command, "agent": agent,
                 "model": model, "reasoningEffort": reasoning_effort, "timeoutSeconds": timeout_seconds,
                 # Memory pauses are off: keep_memory=True is deprecated and not sent.
-                "keepMemory": False if keep_memory is False else None, "name": name, "enabled": enabled}
+                "keepMemory": False if keep_memory is False else None, "name": name, "enabled": enabled,
+                "at": at, "webhook": webhook or None, "newWebhookUrl": new_webhook_url or None}
         return {k: v for k, v in body.items() if v is not None}
 
     def schedule(self, *, every: str | int | None = None, cron: str | None = None, timezone: str | None = None,
                  prompt: str | None = None, command: str | None = None, agent: str | None = None, model: str | None = None,
                  reasoning_effort: str | None = None, timeout_seconds: int | None = None, keep_memory: bool | None = None,
-                 name: str | None = None, enabled: bool | None = None) -> dict:
-        """Run a prompt or a command in this sandbox on a schedule. Each run wakes the sandbox if it
+                 name: str | None = None, enabled: bool | None = None, at: str | None = None, webhook: bool | None = None) -> dict:
+        """Run a prompt or a command in this sandbox on a schedule, once at a time or on a webhook. Each run wakes the sandbox if it
         is paused, runs, and puts it back to sleep (files only; ``keep_memory`` is deprecated and ignored); a sandbox that
         was already running is left running. You pay only while it is awake.
 
         ``every="5m"`` or ``cron="*/5 * * * *"`` (with ``timezone``); ``prompt`` (the coding agent, a
         new conversation each run) or ``command`` (shell, in /workspace; success = exit code 0).
 
+        ``at`` runs once: ``"2027-01-31T14:30:00Z"``, or in ``timezone`` ``"2027-01-31T14:30"`` or ``"14:30"``
+        (the next one). ``webhook=True`` runs on each POST to the ``webhookUrl`` of the answer: a command finds
+        what was sent in the file ``$LIZARD_EVENTS`` (a JSON array), a prompt at its end.
+        ``update_schedule(id, new_webhook_url=True)`` replaces that address.
+
             sandbox.schedule(every="5m", prompt="Continue the research in /workspace/research")
             sandbox.schedule(cron="0 9 * * mon-fri", timezone="Europe/Berlin", command="./report.sh")
+            sandbox.schedule(at="14:30", timezone="Europe/Berlin", prompt="Go on with TODO.md")
+            sandbox.schedule(webhook=True, command='python3 on_event.py "$LIZARD_EVENTS"')["webhookUrl"]
         """
         body = self._schedule_body(every, cron, timezone, prompt, command, agent, model, reasoning_effort,
-                                   timeout_seconds, keep_memory, name, enabled)
+                                   timeout_seconds, keep_memory, name, enabled, at, webhook)
         return self._platform().post(f"/api/sandboxes/{_q(self.sandbox_id)}/schedules", body)
 
     def schedules(self) -> list[dict]:

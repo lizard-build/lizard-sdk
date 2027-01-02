@@ -350,4 +350,11 @@ describe('memory pauses are off', () => {
     await new Sandbox({ sandboxId: 's', ...opts }).schedule({ every: '5m', command: 'x', keepMemory: true })
     expect(body(fetch)).toEqual({ every: '5m', command: 'x' })
   })
+  it('schedule once at a time and on a webhook', async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{}'))
+    vi.stubGlobal('fetch', fetch)
+    await new Sandbox({ sandboxId: 's', ...opts }).schedule({ at: '14:30', timezone: 'Europe/Berlin', command: 'x' })
+    await new Sandbox({ sandboxId: 's', ...opts }).schedule({ webhook: true, command: 'x' })
+    expect(fetch.mock.calls.map((c) => JSON.parse(String(c[1]?.body)))).toEqual([{ at: '14:30', timezone: 'Europe/Berlin', command: 'x' }, { webhook: true, command: 'x' }])
+  })
 })
