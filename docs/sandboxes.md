@@ -365,19 +365,19 @@ Use `Sandbox.getSnapshot(id)` / `Sandbox.get_snapshot(id)` to inspect a snapshot
 
 ## Schedules (wake, run, sleep)
 
-The platform can wake a paused sandbox on a timer, run a prompt (the coding agent) or a shell
+The platform can wake a paused sandbox on a timer, once at a time or on a webhook, run a prompt (the coding agent) or a shell
 command in it, and put it back to sleep. You pay only while it is awake; files in `/workspace`
 carry over between runs. A sandbox that was already running is left running.
-
-**A schedule is set when the sandbox is created.** `schedule()` works on a sandbox in its first
-15 minutes; an older sandbox answers 409 `SCHEDULE_ONLY_AT_CREATE`. Its existing schedules can
-still be changed, run and deleted. So create the sandbox and schedule it in one go:
 
 ```ts
 const sandbox = await Sandbox.create('claude', { projectId, onTimeout: 'pause' })
 const s = await sandbox.schedule({ every: '5m', prompt: 'Continue the research in /workspace/research; append findings to notes.md' })
 // or a command, on a cron:
 await sandbox.schedule({ cron: '0 9 * * mon-fri', timezone: 'Europe/Berlin', command: './report.sh', timeoutSeconds: 900 })
+// once, at the next 14:30 there:
+await sandbox.schedule({ at: '14:30', timezone: 'Europe/Berlin', prompt: 'Go on with TODO.md' })
+// on each POST to webhookUrl:
+const { webhookUrl } = await sandbox.schedule({ webhook: true, command: 'python3 on_event.py "$LIZARD_EVENTS"' })
 await Sandbox.runSchedule(s.id)                      // now
 const runs = await Sandbox.scheduleRuns(s.id)        // status, output, error, exitCode, durationMs
 await Sandbox.updateSchedule(s.id, { enabled: false })
@@ -387,14 +387,23 @@ await Sandbox.deleteSchedule(s.id)
 ```python
 sandbox = Sandbox.create("claude", project_id=project_id, on_timeout="pause")
 s = sandbox.schedule(every="5m", prompt="Continue the research in /workspace/research")
+sandbox.schedule(at="14:30", timezone="Europe/Berlin", prompt="Go on with TODO.md")
+hook = sandbox.schedule(webhook=True, command='python3 on_event.py "$LIZARD_EVENTS"')["webhookUrl"]
 Sandbox.run_schedule(s["id"])
 runs = Sandbox.schedule_runs(s["id"])
 Sandbox.update_schedule(s["id"], enabled=False)
 Sandbox.delete_schedule(s["id"])
 ```
 
-- `every` ("5m", "1h"; 1 minute to 30 days) or `cron` (5 fields, with `timezone`); `prompt` or
-  `command`. Once a day at 09:00 on weekdays is `cron: '0 9 * * 1-5'`.
+- One of `every` ("5m", "1h"; 1 minute to 30 days), `cron` (5 fields, with `timezone`), `at` and
+  `webhook`; `prompt` or `command`. Once a day at 09:00 on weekdays is `cron: '0 9 * * 1-5'`.
+- `at` runs once: "2027-01-31T14:30:00Z", or in `timezone` "2027-01-31T14:30" or "14:30". Then the
+  schedule is off; a new `at` turns it on again.
+- `webhook: true` runs on each `POST` to `webhookUrl`. Whoever has that address can start a run: keep it
+  secret, and replace it with `newWebhookUrl: true` (`new_webhook_url=True`). A command finds what was
+  sent in the file `$LIZARD_EVENTS`, a JSON array of `{ receivedAt, headers, query, body }`; a prompt gets it
+  at its end. Events that arrive during a run wait, and the next run gets all of them (256 KB each, 1 MB
+  waiting, then 429).
 - Each prompt run is a new agent conversation: keep state in files. A command runs in `/workspace`
   as root; success is exit code 0.
 - A prompt needs a sandbox with a coding agent (the `claude` or `codex` template;

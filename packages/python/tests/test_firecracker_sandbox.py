@@ -346,6 +346,12 @@ def test_schedule_never_sends_keep_memory_true():
     assert Sandbox._schedule_body(every="5m", command="x", keep_memory=False)["keepMemory"] is False
 
 
+def test_schedule_once_and_on_a_webhook():
+    assert Sandbox._schedule_body(at="14:30", timezone="Europe/Berlin", command="x") == {"at": "14:30", "timezone": "Europe/Berlin", "command": "x"}
+    assert Sandbox._schedule_body(webhook=True, command="x") == {"webhook": True, "command": "x"}
+    assert Sandbox._schedule_body(new_webhook_url=True) == {"newWebhookUrl": True}
+
+
 def test_on_timeout_is_sent_only_when_asked(monkeypatch):
     sent = []
     monkeypatch.setattr(httpx, "post", lambda url, **kw: sent.append((url, kw["json"])) or httpx.Response(

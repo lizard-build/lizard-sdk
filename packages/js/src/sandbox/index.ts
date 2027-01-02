@@ -46,11 +46,20 @@ export interface SandboxSnapshot {
  * so this is always `'project'`; `'user'` and `'workspace'` remain only so old code compiles.
  * @deprecated Every snapshot restores only in its own project; always `'project'`.
  */
-/** What a schedule runs and when: `every` ("5m", "1h") or `cron` ("*\/5 * * * *"), and `prompt` or `command`. */
+/** What a schedule runs and when: one of `every` ("5m", "1h"), `cron` ("*\/5 * * * *"), `at` and `webhook`, and `prompt` or `command`. */
 export interface ScheduleOpts {
   every?: string | number
   cron?: string
-  /** IANA time zone for `cron` (default UTC). */
+  /** Once: "2027-01-31T14:30:00Z", or in `timezone` "2027-01-31T14:30" or "14:30" (the next one). Then the schedule is off; a new `at` turns it on again. */
+  at?: string
+  /**
+   * On each POST to the schedule's `webhookUrl`. A command finds what was sent in the file
+   * `$LIZARD_EVENTS`, a JSON array of `{ receivedAt, headers, query, body }`; a prompt gets it at its end.
+   */
+  webhook?: true
+  /** With `updateSchedule`: a new `webhookUrl`; the old one stops. */
+  newWebhookUrl?: true
+  /** IANA time zone for `cron` and `at` (default UTC). */
   timezone?: string
   /** Run the coding agent with this prompt; each run is a new conversation. */
   prompt?: string
@@ -81,6 +90,11 @@ export interface SandboxSchedule {
   every: string | null
   everySeconds: number | null
   cron: string | null
+  /** When a one-time schedule runs or ran. */
+  at?: string | null
+  webhook?: boolean
+  /** Where to POST events: whoever has it can start a run. null for callers who may not run the schedule. */
+  webhookUrl?: string | null
   timezone: string
   kind: 'prompt' | 'command'
   prompt: string | null
@@ -114,6 +128,8 @@ export interface SandboxScheduleRun {
   finished: boolean
   durationMs: number | null
   exitCode: number | null
+  /** How many webhook events the run got. */
+  events?: number | null
   promptId: string | null
   conversationId: string | null
   output: string | null
@@ -571,13 +587,15 @@ export class Sandbox extends SandboxClient {
   }
 
   /**
-   * Run a prompt or a command in this sandbox on a schedule. Each run wakes the sandbox if it is
+   * Run a prompt or a command in this sandbox on a schedule, once at a time or on a webhook. Each run wakes the sandbox if it is
    * paused, runs, and puts it back to sleep (files only); a sandbox that was
    * already running is left running. You pay only while it is awake.
    *
    * ```ts
    * await sandbox.schedule({ every: '5m', prompt: 'Continue the research in /workspace/research' })
    * await sandbox.schedule({ cron: '0 9 * * mon-fri', timezone: 'Europe/Berlin', command: './report.sh' })
+   * await sandbox.schedule({ at: '14:30', timezone: 'Europe/Berlin', prompt: 'Go on with TODO.md' })
+   * const { webhookUrl } = await sandbox.schedule({ webhook: true, command: 'python3 on_event.py "$LIZARD_EVENTS"' })
    * ```
    */
   schedule(opts: ScheduleOpts): Promise<SandboxSchedule> {
